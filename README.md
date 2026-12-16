@@ -3,8 +3,8 @@
 <p align="center"><strong>Nhớ vài chữ là đủ.</strong><br>Mở ứng dụng, tìm tệp và làm việc ngay từ bàn phím trên Windows.</p>
 <p align="center"><strong>Created by Huy Hoang Luu</strong></p>
 <p align="center">
-  <a href="https://github.com/Hoang105205/Jarvis/releases/latest/download/Jarvis-Setup-1.0.0-x64.exe"><strong>Tải Jarvis cho Windows</strong></a>
-  &nbsp; · &nbsp; <a href="https://github.com/Hoang105205/Jarvis/releases/latest/download/Jarvis-Portable-1.0.0-x64.zip">Bản Portable</a>
+  <a href="https://github.com/Hoang105205/Jarvis/releases/download/v2.0.0/Jarvis-Setup-2.0.0-x64.exe"><strong>Tải Jarvis cho Windows</strong></a>
+  &nbsp; · &nbsp; <a href="https://github.com/Hoang105205/Jarvis/releases/download/v2.0.0/Jarvis-Portable-2.0.0-x64.zip">Bản Portable</a>
   &nbsp; · &nbsp; <a href="docs/START.md">Hướng dẫn sử dụng</a>
 </p>
 
@@ -26,6 +26,12 @@ Bạn sắp vào họp. Bản báo cáo nằm trong một thư mục bạn khôn
 | `2.5 gb to mb` | Đổi đơn vị ngay trong ô tìm kiếm. |
 | `maps Hồ Gươm` | Mở Google Maps tại truy vấn vừa nhập. |
 | `yt nhạc tập trung` | Tìm nhạc trên YouTube. |
+
+## Đã có Jarvis trên máy?
+
+Chạy [Setup v2](https://github.com/Hoang105205/Jarvis/releases/download/v2.0.0/Jarvis-Setup-2.0.0-x64.exe) bằng tài khoản đã cài Jarvis. Bộ cài tìm thư mục cũ, đóng ứng dụng đang chạy và giữ các tùy chọn. Chọn **Open Jarvis** ở bước cuối. Bạn không cần gỡ v1.
+
+Nếu dùng **Portable**, hãy thoát Jarvis ở khay hệ thống và giải nén ZIP mới đè vào thư mục cũ. Giữ lại thư mục `data`. [Xem hướng dẫn cập nhật](docs/START.md#6-cập-nhật-hoặc-gỡ).
 
 ## Cài Jarvis
 

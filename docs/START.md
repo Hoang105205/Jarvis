@@ -6,15 +6,15 @@
 
 Mở https://github.com/Hoang105205/Jarvis/releases/latest và xem mục **Assets**.
 
-- Chọn **Jarvis-Setup-1.0.0-x64.exe** để cài cho tài khoản hiện tại. Có thể bật tùy chọn khởi động cùng Windows.
-- Chọn **Jarvis-Portable-1.0.0-x64.zip** để chạy trực tiếp sau khi giải nén. Giữ nguyên tệp portable.flag để cài đặt nằm cạnh ứng dụng.
+- Chọn **Jarvis-Setup-2.0.0-x64.exe** để cài cho tài khoản hiện tại. Có thể bật tùy chọn khởi động cùng Windows.
+- Chọn **Jarvis-Portable-2.0.0-x64.zip** để chạy trực tiếp sau khi giải nén. Giữ nguyên tệp portable.flag để cài đặt nằm cạnh ứng dụng.
 - Tệp Source code dành cho lập trình viên.
 
 Tải thêm SHA256SUMS.txt. Trong thư mục tải xuống, mở PowerShell và chạy lệnh tương ứng.
 
 ```powershell
-Get-FileHash .\Jarvis-Setup-1.0.0-x64.exe -Algorithm SHA256
-Get-FileHash .\Jarvis-Portable-1.0.0-x64.zip -Algorithm SHA256
+Get-FileHash .\Jarvis-Setup-2.0.0-x64.exe -Algorithm SHA256
+Get-FileHash .\Jarvis-Portable-2.0.0-x64.zip -Algorithm SHA256
 ```
 
 So sánh với dòng đúng tên tệp. Nếu khác, không chạy tệp. Mã băm giúp kiểm tra tệp tải về nhưng không thay thế chữ ký nhà phát hành. Bản này chưa ký số. Không tắt Defender nếu nhận cảnh báo.
@@ -64,4 +64,18 @@ Nếu giao diện khó đọc, tắt hiệu ứng kính. Nếu clipboard trống
 
 ## 6. Cập nhật hoặc gỡ
 
-Thoát Jarvis từ khay hệ thống. Tải bản mới từ Releases và kiểm tra mã băm. Cài đè Setup hoặc thay tệp Portable, giữ lại thư mục data. Để gỡ, chọn **Settings → Apps → Jarvis → Uninstall** hoặc xóa thư mục Portable. Muốn xóa cả tùy chọn cục bộ của bản cài, xóa thư mục %LOCALAPPDATA%\HuyHoangLuu\Jarvis sau khi thoát.
+### Đã cài bằng Setup
+
+1. Tải **Jarvis-Setup-2.0.0-x64.exe** từ [Releases](https://github.com/Hoang105205/Jarvis/releases/latest) và kiểm tra mã băm như bước 1.
+2. Mở bộ cài bằng tài khoản Windows đã dùng trước đó. Bấm **Install**. Setup dùng lại thư mục cũ và đóng bản Jarvis trong thư mục đó. Giữ các tùy chọn khởi động cùng Windows và lối tắt nếu bạn vẫn muốn dùng.
+3. Chọn **Open Jarvis** rồi **Finish**. Kiểm tra phiên bản trong **Settings → Apps**. Giao diện, phím tắt và lựa chọn tìm kiếm vẫn lưu trong `%LOCALAPPDATA%\HuyHoangLuu\Jarvis`.
+
+Nếu Setup yêu cầu thoát, hãy đóng Jarvis từ khay hệ thống và thử lại. Điều này có thể xảy ra khi một bản Portable đang chạy từ thư mục khác. Tệp cập nhật là **Jarvis-Setup**. Mở riêng **Jarvis.exe** chỉ khởi chạy ứng dụng.
+
+### Đang dùng Portable
+
+Thoát Jarvis ở khay hệ thống. Giải nén toàn bộ ZIP mới vào đúng thư mục cũ và cho phép thay tệp trùng tên. Giữ `portable.flag` và thư mục `data`, sau đó mở **Jarvis.exe**. Setup và Portable lưu tùy chọn ở hai nơi riêng biệt.
+
+### Gỡ ứng dụng
+
+Chọn **Settings → Apps → Jarvis → Uninstall** hoặc xóa thư mục Portable. Muốn xóa cả tùy chọn cục bộ của bản cài, xóa thư mục `%LOCALAPPDATA%\HuyHoangLuu\Jarvis` sau khi thoát.
