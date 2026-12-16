@@ -1,0 +1,30 @@
+param([string]$Compiler = 'ISCC.exe')
+$ErrorActionPreference = 'Stop'
+Push-Location (Join-Path $PSScriptRoot '..')
+try {
+    if (!(Get-Command cargo -ErrorAction SilentlyContinue)) { $env:Path="$HOME\.cargo\bin;$env:Path" }
+    cargo fmt --check
+    if($LASTEXITCODE){throw 'Format check failed'}
+    cargo clippy --locked --release --all-targets -- -D warnings
+    if($LASTEXITCODE){throw 'Clippy failed'}
+    cargo test --release --locked
+    if($LASTEXITCODE){throw 'Test failed'}
+    cargo build --release --locked
+    if($LASTEXITCODE){throw 'Build failed'}
+    $stage=Join-Path 'target' ('portable-'+[guid]::NewGuid())
+    New-Item -ItemType Directory -Path $stage | Out-Null
+    New-Item -ItemType Directory -Path dist -Force | Out-Null
+    Copy-Item target/release/jarvis.exe "$stage/Jarvis.exe"
+    Copy-Item target/release/jarvis-cli.exe,docs/START.md,THIRD-PARTY.txt,LICENSE $stage
+    New-Item -ItemType File "$stage/portable.flag" | Out-Null
+    $zip='dist/Jarvis-Portable-1.0.0-x64.zip'
+    $exe='dist/Jarvis-Setup-1.0.0-x64.exe'
+    Compress-Archive "$stage/*" $zip -Force
+    & $Compiler /Q tools/Jarvis.iss
+    if($LASTEXITCODE){throw 'Inno Setup failed'}
+    $lines=foreach ($file in Get-Item $zip,$exe) {
+        "$((Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant())  $($file.Name)"
+    }
+    Set-Content -Encoding ascii dist/SHA256SUMS.txt $lines
+    $lines
+} finally { Pop-Location }

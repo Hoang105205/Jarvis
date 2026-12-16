@@ -1,0 +1,8 @@
+/dist/
+/target/
+/out/
+/.cache/
+*.pdb
+.env
+*.pfx
+*.key

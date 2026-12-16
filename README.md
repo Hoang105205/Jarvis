@@ -1,0 +1,42 @@
+<p align="center"><img src="assets/Jarvis.png" width="116" alt="Jarvis"></p>
+<h1 align="center">Jarvis</h1>
+<p align="center"><strong>Nhớ vài chữ là đủ.</strong><br>Mở ứng dụng, tìm tệp và làm việc ngay từ bàn phím trên Windows.</p>
+<p align="center"><strong>Created by Huy Hoang Luu</strong></p>
+<p align="center">
+  <a href="https://github.com/Hoang105205/Jarvis/releases/latest/download/Jarvis-Setup-1.0.0-x64.exe"><strong>Tải Jarvis cho Windows</strong></a>
+  &nbsp; · &nbsp; <a href="https://github.com/Hoang105205/Jarvis/releases/latest/download/Jarvis-Portable-1.0.0-x64.zip">Bản Portable</a>
+  &nbsp; · &nbsp; <a href="docs/START.md">Hướng dẫn sử dụng</a>
+</p>
+
+<p align="center"><img src="assets/hero.png" width="760" alt="Jarvis với giao diện tối, ô tìm kiếm và bốn lối tắt"></p>
+
+## Bắt đầu với Alt + Space
+
+Bạn sắp vào họp. Bản báo cáo nằm trong một thư mục bạn không còn nhớ tên. Nhấn <kbd>Alt</kbd> + <kbd>Space</kbd>, gõ `bao cao .pdf` và chọn tài liệu cần mở. Nhấn <kbd>Ctrl</kbd> + <kbd>Enter</kbd> nếu bạn muốn xem cả thư mục chứa nó.
+
+<p align="center"><img src="assets/light.png" width="740" alt="Tìm báo cáo PDF bằng tiếng Việt không dấu trong giao diện sáng"></p>
+
+## Thử gõ vài dòng
+
+| Gõ vào Jarvis | Điều bạn có thể làm |
+| --- | --- |
+| `vsc` | Mở Visual Studio Code bằng tên viết tắt nếu đã cài. |
+| `in: lịch họp` | Tìm cụm từ trong tài liệu văn bản và Office được hỗ trợ. |
+| `200 * 15%` | Nhấn Enter để sao chép kết quả **30**. |
+| `2.5 gb to mb` | Đổi đơn vị ngay trong ô tìm kiếm. |
+| `maps Hồ Gươm` | Mở Google Maps tại truy vấn vừa nhập. |
+| `yt nhạc tập trung` | Tìm nhạc trên YouTube. |
+
+## Cài Jarvis
+
+1. Tải **[Setup](https://github.com/Hoang105205/Jarvis/releases/latest)** cho Windows 10 hoặc 11 x64. Muốn dùng thử mà không cài đặt, chọn **Portable** rồi giải nén cả thư mục.
+2. Thoát ứng dụng khác đang dùng Alt + Space. Chạy bộ cài hoặc mở **Jarvis.exe**. Bạn không cần quyền quản trị.
+3. Nhấn **Alt + Space** rồi gõ. Jarvis tự quét các ổ đĩa cố định. Kết quả xuất hiện dần trong lần quét đầu.
+
+Nhấn **Ctrl + ,** để chọn giao diện sáng hoặc tối, hiệu ứng kính, phím tắt và ổ đĩa cần tìm. Khi muốn quay lại công việc, nhấn **Esc**. Jarvis vẫn ở khay hệ thống.
+
+Ảnh minh họa được kết xuất từ giao diện ứng dụng với dữ liệu mẫu. Màu kính phụ thuộc vào Windows và hình nền của bạn.
+
+[Hướng dẫn cài đặt và sử dụng](docs/START.md) · [Quyền riêng tư](docs/PRIVACY.md) · [Tự build](docs/BUILD.md) · [Báo lỗi](https://github.com/Hoang105205/Jarvis/issues)
+
+© 2026 Huy Hoang Luu · [Điều khoản sử dụng](LICENSE) · [Thư viện đi kèm](THIRD-PARTY.txt)
