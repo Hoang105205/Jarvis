@@ -34,6 +34,7 @@ fn fingerprint(s: &str) -> u64 {
 // All names for one directory share a single allocation. Offsets use UTF-8 bytes.
 #[derive(Default)]
 struct Listing {
+    penalty: u8,
     bytes: String,
     rows: Vec<(u64, [u32; 4])>,
 }
@@ -143,7 +144,19 @@ impl Query {
     }
 }
 impl Library {
-    fn replace(&mut self, path: PathBuf, page: Listing) {
+    fn replace(&mut self, path: PathBuf, mut page: Listing) {
+        page.penalty = path
+            .iter()
+            .map(
+                |part| match part.to_string_lossy().to_ascii_lowercase().as_str() {
+                    "node_modules" | "plugins" | "extensions" | ".git" | "target"
+                    | "$recycle.bin" => 6,
+                    "windows" | "program files" | "program files (x86)" | "appdata" => 4,
+                    _ => 0,
+                },
+            )
+            .max()
+            .unwrap_or(0);
         self.count += page.rows.len();
         if let Some(old) = self.folders.insert(path, page) {
             self.count -= old.rows.len()
@@ -160,7 +173,7 @@ impl Library {
         });
     }
     pub fn search(&self, query: &Query) -> Vec<Row> {
-        let mut buckets: [Vec<(&Path, &str, bool)>; 4] = Default::default();
+        let mut best = std::collections::BinaryHeap::new();
         for (dir, page) in &self.folders {
             if query.root.as_ref().is_some_and(|p| !dir.starts_with(p)) {
                 continue;
@@ -174,18 +187,27 @@ impl Library {
                 let key = &page.bytes[middle as usize..tail as usize];
                 let alias = &page.bytes[tail as usize..end as usize];
                 if let Some(level) = query.rank(key, alias, folder) {
-                    let group = &mut buckets[level as usize];
-                    if group.len() < query.limit {
-                        group.push((dir, &page.bytes[begin as usize..middle as usize], folder))
+                    let name = &page.bytes[begin as usize..middle as usize];
+                    let rank = if level == 0 { 0 } else { level + page.penalty };
+                    let document = !folder
+                        && key.rsplit_once('.').is_some_and(|(_, ext)| {
+                            matches!(
+                                ext,
+                                "pdf" | "docx" | "doc" | "xlsx" | "pptx" | "odt" | "rtf" | "txt"
+                            )
+                        });
+                    let hit = (rank, page.penalty, !document, key.len(), name, dir, folder);
+                    if best.len() < query.limit {
+                        best.push(hit);
+                    } else if best.peek().is_some_and(|worst| hit < *worst) {
+                        *best.peek_mut().unwrap() = hit;
                     }
                 }
             }
         }
-        buckets
+        best.into_sorted_vec()
             .into_iter()
-            .flatten()
-            .take(query.limit)
-            .map(|(base, name, dir)| {
+            .map(|(_, _, _, _, name, base, dir)| {
                 Row::link(
                     name,
                     &base.to_string_lossy(),
@@ -512,6 +534,29 @@ mod tests {
         l.replace("D:\\".into(), page);
         assert_eq!(l.search(&Query::new("de an .pdf .xlsx")).len(), 1);
         assert_eq!(l.search(&Query::new("de an")).len(), 3);
+    }
+    #[test]
+    fn prefer_personal_documents() {
+        let mut l = Library::default();
+        for (dir, name, folder) in [
+            (r"C:\Program Files\App", "resume.svg", false),
+            (r"D:\Editor\extensions", "resume.svg", false),
+            (r"D:\Editor\plugins", "resume.txt", false),
+            (r"D:\Artwork", "resume.svg", false),
+            (r"D:\project\node_modules", "resume-cache", true),
+            (r"D:\Documents", "Resume_Full.pdf", false),
+        ] {
+            let mut p = Listing::default();
+            p.push(name, folder);
+            l.replace(dir.into(), p);
+        }
+        let mut q = Query::new("resume");
+        q.limit = 1;
+        assert_eq!(l.search(&q)[0].title, "Resume_Full.pdf");
+        assert_eq!(
+            l.search(&Query::new("resume-cache"))[0].title,
+            "resume-cache"
+        );
     }
     #[test]
     fn monitor() {

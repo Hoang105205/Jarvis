@@ -30,7 +30,9 @@ struct Panel {
     category: usize,
     items: Vec<Row>,
     active: usize,
-    over: Option<usize>,
+    over: Option<Hit>,
+    pressed: Option<Hit>,
+    wheel: i32,
     key: Option<usize>,
     in_tray: bool,
     glass: bool,
@@ -43,7 +45,6 @@ struct Panel {
     last_check: Instant,
     modal: bool,
     ready: bool,
-    total: usize,
 }
 impl Default for Panel {
     fn default() -> Self {
@@ -55,6 +56,8 @@ impl Default for Panel {
             items: home(),
             active: 0,
             over: None,
+            pressed: None,
+            wheel: 0,
             key: None,
             in_tray: false,
             glass: false,
@@ -67,7 +70,6 @@ impl Default for Panel {
             last_check: Instant::now(),
             modal: false,
             ready: false,
-            total: 0,
         }
     }
 }
@@ -78,13 +80,6 @@ impl Panel {
     fn first(&self) -> usize {
         self.active.saturating_sub(4)
     }
-    fn height(&self) -> i32 {
-        if self.is_home() {
-            424
-        } else {
-            198 + 59 * self.items.len().clamp(1, 5) as i32
-        }
-    }
     fn select(&mut self, offset: isize) {
         if self.items.is_empty() {
             return;
@@ -93,8 +88,21 @@ impl Panel {
             (self.active as isize + offset).rem_euclid(self.items.len() as isize) as usize;
         self.over = None;
     }
+    fn scroll(&mut self, delta: i32) {
+        self.wheel += delta;
+        let steps = self.wheel / 120;
+        self.wheel %= 120;
+        if steps != 0 {
+            self.active = (self.active as i32 - steps)
+                .clamp(0, self.items.len().saturating_sub(1) as i32)
+                as usize;
+            self.over = None;
+        }
+    }
     fn query(&mut self, reload: bool) {
         self.notice.clear();
+        self.pressed = None;
+        self.wheel = 0;
         self.over = None;
         self.active = 0;
         self.waiting = !self.is_home();
@@ -110,20 +118,18 @@ impl Panel {
         if self.waiting {
             return "Đang tìm…".into();
         }
-        if !self.ready {
-            return format!("Đang lập chỉ mục  ·  {} mục", self.total);
+        if !self.ready && (self.is_home() || self.category == 2 || self.category == 0) {
+            return "Đang cập nhật tệp…".into();
         }
         if self.is_home() {
-            return self
-                .key
-                .map_or("Bấm biểu tượng khay để mở".to_string(), |k| {
-                    format!("Jarvis    /    {}", SHORTCUTS[k])
-                });
+            return self.key.map_or("Jarvis".into(), |k| {
+                format!("Jarvis   ·   {}", SHORTCUTS[k])
+            });
         }
-        format!(
-            "{} kết quả    ·    Ctrl + 0 về trang chính",
-            self.items.len()
-        )
+        if self.items.is_empty() {
+            return "Không có kết quả".into();
+        }
+        format!("{} / {} kết quả", self.active + 1, self.items.len())
     }
 }
 thread_local! {static UI:RefCell<Panel>=RefCell::new(Panel::default());}
@@ -142,10 +148,7 @@ unsafe fn redraw(h: HWND) {
         }
     });
     if let Some(n) = resize {
-        let region = CreateRoundRectRgn(0, 0, WIDTH + 1, 87, 86, 86);
-        let body = CreateRoundRectRgn(0, 98, WIDTH + 1, n + 1, 56, 56);
-        CombineRgn(region, region, body, RGN_OR);
-        DeleteObject(body);
+        let region = CreateRoundRectRgn(0, 0, WIDTH + 1, n + 1, 44, 44);
         if SetWindowRgn(h, region, 1) == 0 {
             DeleteObject(region);
         }
@@ -263,18 +266,16 @@ unsafe fn keyboard(h: HWND, key: u16) -> bool {
             return true;
         }
         match key {
+            VK_A => {
+                SendMessageW(input(h), 0xb1, 0, -1);
+                return true;
+            }
             VK_OEM_COMMA => {
                 desktop::settings(h);
                 return true;
             }
             VK_RETURN => {
-                if let Some(Target::Open(file)) =
-                    app(|p| p.items.get(p.active).map(|row| row.target.clone()))
-                    && std::path::Path::new(&file).is_absolute()
-                    && desktop::reveal(&file)
-                {
-                    dismiss(h)
-                }
+                reveal_selected(h);
                 return true;
             }
             _ => {}
@@ -283,6 +284,17 @@ unsafe fn keyboard(h: HWND, key: u16) -> bool {
     match key {
         VK_ESCAPE => dismiss(h),
         VK_RETURN => use_item(h),
+        VK_PRIOR | VK_NEXT => {
+            app(|p| {
+                p.active = if key == VK_PRIOR {
+                    p.active.saturating_sub(5)
+                } else {
+                    (p.active + 5).min(p.items.len().saturating_sub(1))
+                };
+                p.over = None;
+            });
+            redraw(h)
+        }
         VK_UP | VK_DOWN => {
             app(|p| p.select(if key == VK_DOWN { 1 } else { -1 }));
             redraw(h)
@@ -308,55 +320,109 @@ unsafe fn keyboard(h: HWND, key: u16) -> bool {
     }
     true
 }
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+enum Hit {
+    Row(usize),
+    Tab(usize),
+    Clear,
+    Settings,
+    Home,
+    Reveal,
+}
+const HEADER: i32 = 72;
+const FOOT: i32 = 48;
+impl Panel {
+    fn layout(&self) -> (i32, i32) {
+        if self.is_home() { (112, 56) } else { (122, 64) }
+    }
+    fn height(&self) -> i32 {
+        if self.waiting && self.last_h >= 240 {
+            return self.last_h;
+        }
+        let (start, step) = self.layout();
+        start + step * self.items.len().clamp(1, 5) as i32 + FOOT + 6
+    }
+    fn can_reveal(&self) -> bool {
+        matches!(self.items.get(self.active).map(|r| &r.target),Some(Target::Open(path)) if std::path::Path::new(path).is_absolute())
+    }
+    fn hit(&self, x: i32, y: i32) -> Option<Hit> {
+        if !(10..WIDTH - 10).contains(&x) {
+            return None;
+        }
+        if (14..58).contains(&y) {
+            return match x {
+                634..=680 => Some(Hit::Settings),
+                590..=630 if !self.text.is_empty() => Some(Hit::Clear),
+                12..=58 if !self.is_home() => Some(Hit::Home),
+                _ => None,
+            };
+        }
+        if !self.is_home() && (78..116).contains(&y) {
+            return view::TABS
+                .iter()
+                .position(|&(l, w)| (l..l + w).contains(&x))
+                .map(Hit::Tab);
+        }
+        if y >= self.height() - FOOT && self.can_reveal() && (408..596).contains(&x) {
+            return Some(Hit::Reveal);
+        }
+        let (start, rh) = self.layout();
+        let dy = y - start;
+        if !(0..5 * rh).contains(&dy) {
+            return None;
+        }
+        let i = self.first() + (dy / rh) as usize;
+        (i < self.items.len()).then_some(Hit::Row(i))
+    }
+}
+unsafe fn reveal_selected(h: HWND) {
+    if let Some(Target::Open(file)) = app(|p| p.items.get(p.active).map(|row| row.target.clone()))
+        && std::path::Path::new(&file).is_absolute()
+        && desktop::reveal(&file)
+    {
+        dismiss(h)
+    }
+}
 unsafe fn pointer(h: HWND, msg: u32, lp: LPARAM) {
     let (x, y) = (lp as i16 as i32, (lp >> 16) as i16 as i32);
-    let (start, stride, offset, len) = app(|p| {
-        if p.is_home() {
-            (109, 68, 0, 4)
-        } else {
-            (154, 59, p.first(), p.items.len())
-        }
-    });
-    let row = if y >= start && y < start + stride * 5 {
-        let i = offset + ((y - start) / stride) as usize;
-        (i < len).then_some(i)
-    } else {
-        None
-    };
+    let hit = app(|p| p.hit(x, y));
     if msg == WM_MOUSEMOVE {
-        if app(|p| {
-            let old = p.over;
-            p.over = row;
-            old != row
-        }) {
+        if hit.is_some() {
+            SetCursor(LoadCursorW(null_mut(), IDC_HAND));
+        }
+        let mut track = TRACKMOUSEEVENT {
+            cbSize: size_of::<TRACKMOUSEEVENT>() as _,
+            dwFlags: TME_LEAVE,
+            hwndTrack: h,
+            dwHoverTime: 0,
+        };
+        TrackMouseEvent(&mut track);
+        if app(|p| std::mem::replace(&mut p.over, hit) != hit) {
             redraw(h)
         }
         return;
     }
-    if y < 86 {
-        if x >= 608 {
-            desktop::settings(h)
-        } else {
-            ReleaseCapture();
-            SendMessageW(h, WM_NCLBUTTONDOWN, HTCAPTION as usize, 0);
+    if app(|p| p.pressed.take()) != hit {
+        return;
+    }
+    match hit {
+        Some(Hit::Row(i)) => {
+            app(|p| p.active = i);
+            use_item(h)
         }
-    } else if let Some(i) = row {
-        app(|p| p.active = i);
-        use_item(h)
-    } else if !(app(|p| p.is_home()))
-        && (106..150).contains(&y)
-        && let Some(n) = view::TABS
-            .iter()
-            .position(|(left, w)| x >= *left && x < left + w)
-    {
-        switch(h, n, false)
+        Some(Hit::Tab(i)) => switch(h, i, false),
+        Some(Hit::Settings) => desktop::settings(h),
+        Some(Hit::Clear) => switch(h, app(|p| p.category), true),
+        Some(Hit::Home) => switch(h, 0, true),
+        Some(Hit::Reveal) => reveal_selected(h),
+        None => {}
     }
 }
 unsafe extern "system" fn window(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     match m {
         WM_PAINT => view::paint(h),
         WM_ERASEBKGND => return 1,
-        WM_CTLCOLOREDIT => {
+        WM_CTLCOLOREDIT | WM_CTLCOLORSTATIC => {
             let dc = w as HDC;
             let (base, fg) = view::edit_colors(app(|p| p.night));
             SetTextColor(dc, fg);
@@ -371,7 +437,18 @@ unsafe extern "system" fn window(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESU
                 p.text = String::from_utf16_lossy(&b[..n]);
                 p.query(false)
             });
-            redraw(h)
+            if app(|p| p.waiting) {
+                SetTimer(h, 1, 125, None);
+            } else {
+                KillTimer(h, 1);
+                redraw(h)
+            }
+        }
+        WM_TIMER if w == 1 => {
+            KillTimer(h, 1);
+            if app(|p| p.waiting) {
+                redraw(h)
+            }
         }
         WM_SETFOCUS => {
             SetFocus(input(h));
@@ -391,13 +468,22 @@ unsafe extern "system" fn window(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESU
             desktop::theme(h);
             redraw(h)
         }
-        WM_LBUTTONDOWN if ((l >> 16) as i16) < 86 && (l as i16) < 608 => {
+        0x02a3 => {
+            if app(|p| p.over.take().is_some()) {
+                redraw(h)
+            }
+        }
+        WM_LBUTTONDOWN
+            if ((l >> 16) as i16) < HEADER as i16
+                && app(|p| p.hit(l as i16 as i32, (l >> 16) as i16 as i32).is_none()) =>
+        {
             ReleaseCapture();
             SendMessageW(h, WM_NCLBUTTONDOWN, HTCAPTION as usize, 0);
         }
+        WM_LBUTTONDOWN => app(|p| p.pressed = p.hit(l as i16 as i32, (l >> 16) as i16 as i32)),
         WM_MOUSEMOVE | WM_LBUTTONUP => pointer(h, m, l),
         WM_MOUSEWHEEL => {
-            app(|p| p.select(if (w >> 16) as i16 > 0 { -1 } else { 1 }));
+            app(|p| p.scroll((w >> 16) as i16 as i32));
             redraw(h)
         }
         TRAY if w == 42 => match l as u32 {
@@ -410,7 +496,11 @@ unsafe extern "system" fn window(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESU
                 if let Some(s) = &p.engine {
                     for (ticket, rows) in s.answers.try_iter() {
                         if ticket == p.query_id && !p.is_home() {
+                            if !p.waiting && (p.active != 0 || p.pressed.is_some()) {
+                                continue;
+                            }
                             p.items = rows;
+                            p.over = None;
                             p.active = 0;
                             p.waiting = false;
                         }
@@ -422,9 +512,7 @@ unsafe extern "system" fn window(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESU
         PROGRESS => {
             app(|p| {
                 if let Some(engine) = &p.engine {
-                    let data = engine.lib.read().unwrap();
-                    p.total = data.count;
-                    p.ready = data.ready;
+                    p.ready = engine.lib.read().unwrap().ready;
                 }
                 if !p.is_home()
                     && !p.waiting
@@ -503,19 +591,24 @@ fn main() {
             wide("EDIT").as_ptr(),
             null(),
             WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL as u32,
-            72,
-            26,
-            515,
-            36,
+            60,
+            20,
+            528,
+            34,
             h,
             EDIT as _,
             module,
             null(),
         );
-        let face = view::face(25, 400, false);
+        let face = view::face(26, 400, false);
         SendMessageW(edit, WM_SETFONT, face as usize, 1);
         SendMessageW(edit, 0xc5, 500, 0);
-        SendMessageW(edit, 0x1501, 1, wide("Tìm với Jarvis…").as_ptr() as isize);
+        SendMessageW(
+            edit,
+            0x1501,
+            1,
+            wide("Tìm kiếm với Jarvis").as_ptr() as isize,
+        );
         let settings = Prefs::read();
         let search = Search::launch(h as usize, &settings);
         app(|p| {
@@ -541,5 +634,41 @@ fn main() {
             DispatchMessageW(&msg);
         }
         DeleteObject(face);
+    }
+}
+#[cfg(test)]
+mod interaction {
+    use super::*;
+    #[test]
+    fn quick_access_and_results_have_matching_targets() {
+        let mut p = Panel::default();
+        assert_eq!(p.hit(50, 140), Some(Hit::Row(0)));
+        assert_eq!(p.hit(50, 310), Some(Hit::Row(3)));
+        assert_eq!(p.hit(611, 36), None);
+        p.text = "demo".into();
+        p.items = vec![Row::link("demo.pdf", "Docs", 1, r"D:\Docs\demo.pdf"); 10];
+        assert!(p.height() <= MAX_H);
+        assert_eq!(p.hit(611, 36), Some(Hit::Clear));
+        assert_eq!(p.hit(650, 36), Some(Hit::Settings));
+        assert_eq!(p.hit(38, 36), Some(Hit::Home));
+        assert_eq!(p.hit(265, 99), Some(Hit::Tab(2)));
+        assert_eq!(p.hit(529, p.height() - 24), Some(Hit::Reveal));
+        p.active = 7;
+        assert_eq!(p.hit(50, 150), Some(Hit::Row(3)));
+        assert_eq!(p.hit(50, 431), Some(Hit::Row(7)));
+    }
+    #[test]
+    fn touchpad_accumulates_and_wheel_stops_at_edges() {
+        let mut p = Panel::default();
+        p.scroll(120);
+        assert_eq!(p.active, 0);
+        p.scroll(-60);
+        assert_eq!(p.active, 0);
+        p.scroll(-60);
+        assert_eq!(p.active, 1);
+        p.scroll(-600);
+        assert_eq!(p.active, 3);
+        p.select(1);
+        assert_eq!(p.active, 0);
     }
 }

@@ -30,6 +30,8 @@ Gõ tên ứng dụng, tệp hoặc thư mục. Không cần gõ dấu tiếng V
 | Phím | Tác dụng |
 | --- | --- |
 | Alt + Space | Hiện hoặc ẩn Jarvis khi ứng dụng đang chạy |
+| Ctrl + A | Chọn toàn bộ nội dung ô tìm kiếm |
+| Page Up / Page Down | Lùi hoặc tiến tối đa năm kết quả |
 | Ctrl + 0 | Về trang chính và xóa truy vấn |
 | Ctrl + 1 | Ứng dụng |
 | Ctrl + 2 | Tệp gần đây hoặc lọc tìm tệp và thư mục |

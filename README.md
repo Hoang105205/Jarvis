@@ -12,9 +12,9 @@
 
 ## Bắt đầu với Alt + Space
 
-Bạn sắp vào họp. Bản báo cáo nằm trong một thư mục bạn không còn nhớ tên. Nhấn <kbd>Alt</kbd> + <kbd>Space</kbd>, gõ `bao cao .pdf` và chọn tài liệu cần mở. Nhấn <kbd>Ctrl</kbd> + <kbd>Enter</kbd> nếu bạn muốn xem cả thư mục chứa nó.
+Bạn sắp vào họp. Bản báo cáo nằm trong một thư mục bạn không còn nhớ tên. Nhấn <kbd>Alt</kbd> + <kbd>Space</kbd>, gõ `báo cáo` và chọn tài liệu cần mở. Thêm `.pdf` để chỉ xem tệp PDF. Nhấn <kbd>Ctrl</kbd> + <kbd>Enter</kbd> nếu bạn muốn xem cả thư mục chứa nó.
 
-<p align="center"><img src="assets/light.png" width="740" alt="Tìm báo cáo PDF bằng tiếng Việt không dấu trong giao diện sáng"></p>
+<p align="center"><img src="assets/light.png" width="740" alt="Tìm báo cáo trong giao diện sáng với biểu tượng PDF, Excel và Word"></p>
 
 ## Thử gõ vài dòng
 

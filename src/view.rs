@@ -1,13 +1,14 @@
 use super::*;
+mod icons;
 pub const TABS: [(i32, i32); 5] = [(18, 85), (112, 119), (240, 75), (324, 110), (443, 121)];
 fn bgr(hex: u32) -> u32 {
     (hex.swap_bytes() >> 8) & 0xffffff
 }
 pub fn edit_colors(night: bool) -> (u32, u32) {
     if night {
-        (bgr(0x141929), bgr(0xf1f6ff))
+        (bgr(0x191e2a), bgr(0xf1f6ff))
     } else {
-        (bgr(0xf9fcff), bgr(0x172339))
+        (bgr(0xffffff), bgr(0x172339))
     }
 }
 pub unsafe fn face(size: i32, weight: i32, icons: bool) -> HFONT {
@@ -39,6 +40,10 @@ struct Canvas {
     body: HFONT,
     heading: HFONT,
     sign: HFONT,
+    tiny: HFONT,
+    caption: HFONT,
+    label: HFONT,
+    mini: HFONT,
     bright: u32,
     muted: u32,
     edge: u32,
@@ -52,26 +57,30 @@ impl Canvas {
         let pair = |day, night| bgr(if dark { night } else { day });
         Self {
             dc,
-            small: face(14, 400, false),
-            body: face(17, 600, false),
-            heading: face(21, 500, false),
-            sign: face(21, 400, true),
+            small: face(29, 400, false),
+            body: face(34, 600, false),
+            heading: face(35, 600, false),
+            sign: face(43, 400, true),
+            tiny: face(22, 700, false),
+            caption: face(28, 500, false),
+            label: face(29, 600, false),
+            mini: face(31, 400, true),
             bright: edit_colors(dark).1,
-            muted: pair(0x465571, 0xc2cce4),
-            edge: pair(0xb9cadf, 0x59647c),
-            panel: pair(0xf4f7ff, 0x181d30),
-            active: pair(0xd8e7ff, 0x38466c),
-            accent: pair(0x254eb1, 0x7ff4da),
+            muted: pair(0x404c62, 0xbfc9d9),
+            edge: pair(0xd9dfeb, 0x424c5f),
+            panel: pair(0xf9faff, 0x171c27),
+            active: pair(0xd2e5ff, 0x2b456c),
+            accent: pair(0x114da6, 0xabdaff),
             chip: pair(0xffffff, 0x303954),
         }
     }
     unsafe fn box_at(&self, region: [i32; 4], radius: i32, color: u32) {
-        let [x, y, w, h] = region;
+        let [x, y, w, h] = region.map(|v| v * 2);
         SetDCBrushColor(self.dc, color);
-        RoundRect(self.dc, x, y, x + w + 1, y + h + 1, radius, radius);
+        RoundRect(self.dc, x, y, x + w + 1, y + h + 1, radius * 2, radius * 2);
     }
     unsafe fn text(&self, region: [i32; 4], t: &str, font: HFONT, color: u32, center: bool) {
-        let [x, y, w, h] = region;
+        let [x, y, w, h] = region.map(|v| v * 2);
         let mut bounds = RECT {
             left: x,
             top: y,
@@ -81,168 +90,223 @@ impl Canvas {
         SetTextColor(self.dc, color);
         SelectObject(self.dc, font);
         let flags = DT_SINGLELINE
-            | DT_END_ELLIPSIS
+            | if t.contains('\\') {
+                DT_PATH_ELLIPSIS
+            } else {
+                DT_END_ELLIPSIS
+            }
             | DT_NOPREFIX
             | DT_VCENTER
             | if center { DT_CENTER } else { 0 };
         DrawTextW(self.dc, wide(t).as_ptr(), -1, &mut bounds, flags);
     }
     unsafe fn key(&self, x: i32, y: i32, w: i32, label: &str) {
-        self.box_at([x, y, w, 28], 14, self.edge);
-        self.box_at([x + 1, y + 1, w - 2, 26], 12, self.chip);
-        self.text([x, y, w, 27], label, self.small, self.bright, true)
-    }
-    unsafe fn badge(&self, x: i32, y: i32, id: usize) {
-        let (base, mark) = match id {
-            0 => (0x6256ce, "\u{eCAA}"),
-            1 => (0x2273cf, "\u{e8a5}"),
-            2 => (0x117fb4, "\u{e8b7}"),
-            3 => (0x9639b2, "\u{e945}"),
-            4 => (0x007f83, "\u{e8c8}"),
-            5 => (0x1874b6, "\u{e774}"),
-            _ => (0x167f68, "\u{e8ef}"),
-        };
-        self.box_at([x, y, 40, 40], 20, bgr(0xa2bbe7));
-        self.box_at([x + 1, y + 1, 38, 38], 18, bgr(base));
-        if id == 0 {
-            for a in [9, 21] {
-                for b in [9, 21] {
-                    self.box_at([x + a, y + b, 10, 10], 6, 0xffffff);
-                    self.box_at([x + a + 2, y + b + 2, 6, 6], 3, bgr(base));
-                }
-            }
-        } else if id == 2 {
-            self.box_at([x + 9, y + 11, 11, 7], 5, 0xffffff);
-            self.box_at([x + 9, y + 14, 23, 16], 5, 0xffffff);
-            self.box_at([x + 11, y + 18, 19, 10], 3, bgr(base));
-        } else {
-            self.text([x, y, 40, 40], mark, self.sign, 0xffffff, true)
-        }
+        self.box_at([x, y, w, 23], 10, self.edge);
+        self.box_at([x + 1, y + 1, w - 2, 21], 9, self.chip);
+        self.text([x, y, w, 22], label, self.caption, self.muted, true)
     }
     unsafe fn draw(&self, s: &Panel) {
         let h = s.height();
+        let main = s.is_home();
+        let foot = h - FOOT;
+        self.box_at([0, 0, WIDTH, h], 0, self.edge);
+        self.box_at([1, 1, WIDTH - 2, h - 2], 42, self.panel);
         let top = edit_colors(s.night).0;
-        self.box_at([0, 0, WIDTH, 86], 86, self.edge);
-        self.box_at([1, 1, WIDTH - 2, 84], 84, top);
-        let mark = LoadImageW(
-            GetModuleHandleW(null()),
-            101usize as _,
-            IMAGE_ICON,
-            40,
-            40,
-            LR_SHARED,
-        ) as HICON;
-        DrawIconEx(self.dc, 22, 23, mark, 40, 40, 0, null_mut(), DI_NORMAL);
-        self.text([611, 18, 61, 50], "\u{e713}", self.sign, self.muted, true);
-        self.box_at([0, 98, WIDTH, h - 98], 56, self.edge);
-        self.box_at([1, 99, WIDTH - 2, h - 100], 55, self.panel);
-        if !s.is_home() {
+        self.box_at([1, 1, WIDTH - 2, HEADER - 1], 42, top);
+        self.box_at([1, HEADER - 23, WIDTH - 2, 23], 0, top);
+        self.box_at([1, HEADER, WIDTH - 2, 1], 0, self.edge);
+        for (x, hit, icon) in [
+            (16, Hit::Home, if main { "\u{e721}" } else { "\u{e72b}" }),
+            (592, Hit::Clear, "\u{e711}"),
+            (638, Hit::Settings, "\u{e713}"),
+        ] {
+            if hit == Hit::Clear && s.text.is_empty() {
+                continue;
+            }
+            let hover = s.over == Some(hit);
+            if hover {
+                self.box_at([x, 17, 38, 38], 20, self.active)
+            }
+            self.text(
+                [x, 16, 38, 40],
+                icon,
+                if hit == Hit::Clear {
+                    self.mini
+                } else {
+                    self.sign
+                },
+                if hover { self.accent } else { self.muted },
+                true,
+            )
+        }
+        if main {
+            self.text(
+                [26, 79, 300, 30],
+                "Truy cập nhanh",
+                self.caption,
+                self.muted,
+                false,
+            );
+        } else {
             for (i, &(x, w)) in TABS.iter().enumerate() {
-                let active = i == s.category;
-                self.box_at(
-                    [x, 112, w, 31],
-                    31,
-                    if active { self.accent } else { self.edge },
-                );
-                self.box_at(
-                    [x + 1, 113, w - 2, 29],
-                    29,
-                    if active { self.active } else { self.chip },
-                );
+                let selected = i == s.category;
+                if selected || s.over == Some(Hit::Tab(i)) {
+                    self.box_at(
+                        [x, 82, w, 30],
+                        16,
+                        if selected { self.active } else { self.chip },
+                    )
+                }
                 self.text(
-                    [x, 112, w, 31],
+                    [x, 81, w, 31],
                     session::MODES[i],
-                    self.small,
-                    if active { self.accent } else { self.bright },
+                    if selected { self.label } else { self.small },
+                    if selected { self.accent } else { self.muted },
                     true,
                 )
             }
-            self.text([576, 112, 98, 31], "Tab  ⇥", self.small, self.muted, true);
+            self.key(625, 85, 44, "Tab");
         }
+        let (start, rh) = s.layout();
         if s.items.is_empty() {
+            let hint = if s.waiting {
+                "Đang tìm…"
+            } else if !s.ready && s.category == 2 {
+                "Đang tìm trên các ổ đĩa…"
+            } else {
+                "Không tìm thấy kết quả. Thử từ khóa khác."
+            };
             self.text(
-                [20, 154, WIDTH - 40, 55],
-                if s.waiting {
-                    "Đang tìm…"
-                } else if !s.ready {
-                    "Đang lập chỉ mục trên các ổ đĩa…"
-                } else {
-                    "Chưa tìm thấy · Thử từ khóa khác hoặc nhấn F5"
-                },
+                [20, start, WIDTH - 40, foot - start],
+                hint,
                 self.body,
                 self.muted,
                 true,
             );
         }
         for (i, row) in s.items.iter().enumerate().skip(s.first()).take(5) {
-            let main = s.is_home();
-            let rh = if main { 68 } else { 59 };
-            let y = if main { 109 } else { 154 } + rh * (i - s.first()) as i32;
-            if i == s.active || s.over == Some(i) {
+            let y = start + rh * (i - s.first()) as i32;
+            let selected = i == s.active;
+            if selected || s.over == Some(Hit::Row(i)) {
                 self.box_at(
-                    [12, y + 1, WIDTH - 24, rh - 3],
-                    32,
-                    if i == s.active {
-                        self.active
-                    } else {
-                        self.chip
-                    },
-                );
-                if i == s.active {
-                    self.box_at([14, y + rh / 2 - 10, 3, 20], 3, self.accent);
-                }
+                    [10, y + 1, WIDTH - 20, rh - 2],
+                    22,
+                    if selected { self.active } else { self.chip },
+                )
             }
-            self.badge(30, y + rh / 2 - 20, row.symbol);
+            self.badge(26, y + rh / 2 - 18, row);
             if main {
                 self.text(
-                    [89, y, 440, rh],
+                    [77, y, 460, rh],
                     &row.title,
                     self.heading,
                     self.bright,
                     false,
                 );
-                self.key(577, y + 20, 48, "Ctrl");
-                self.key(632, y + 20, 31, &(i + 1).to_string());
+                self.key(599, y + 16, 40, "Ctrl");
+                self.key(644, y + 16, 24, &(i + 1).to_string());
             } else {
+                let width = if selected { 504 } else { 582 };
                 self.text(
-                    [84, y + 4, 497, 25],
+                    [77, y + 7, width, 25],
                     &row.title,
                     self.body,
                     self.bright,
                     false,
                 );
                 self.text(
-                    [85, y + 29, 502, 22],
+                    [77, y + 32, width, 23],
                     &row.detail,
                     self.small,
                     self.muted,
                     false,
                 );
-                if i == s.active {
-                    self.key(607, y + 15, 56, "Enter")
+                if selected {
+                    let verb = match row.target {
+                        Target::Copy(_) => "Chép",
+                        Target::Command(_) => "Chạy",
+                        _ => "Mở",
+                    };
+                    self.text([578, y, 53, rh], verb, self.caption, self.accent, true);
+                    self.text([629, y, 36, rh], "\u{e751}", self.mini, self.accent, true)
                 }
             }
         }
+        if s.items.len() > 5 {
+            let track = 5 * rh - 14;
+            let thumb = (track * 5 / s.items.len() as i32).max(22);
+            let pos = (track - thumb) * s.first() as i32 / (s.items.len() - 5) as i32;
+            self.box_at([WIDTH - 7, start + 7 + pos, 3, thumb], 3, self.edge)
+        }
+        self.box_at([1, foot, WIDTH - 2, 1], 0, self.edge);
+        let mark = LoadImageW(
+            GetModuleHandleW(null()),
+            101usize as _,
+            IMAGE_ICON,
+            44,
+            44,
+            LR_SHARED,
+        ) as HICON;
+        DrawIconEx(
+            self.dc,
+            44,
+            2 * foot + 26,
+            mark,
+            44,
+            44,
+            0,
+            null_mut(),
+            DI_NORMAL,
+        );
         self.text(
-            [29, h - 39, 413, 30],
+            [53, foot, 340, FOOT],
             &s.status(),
-            self.small,
+            self.caption,
             self.muted,
             false,
         );
-        self.text(
-            [465, h - 39, 212, 30],
-            "Ctrl + ,   Cài đặt     Esc   Ẩn",
-            self.small,
-            self.muted,
-            true,
-        );
+        if s.can_reveal() {
+            self.text(
+                [400, foot, 95, FOOT],
+                "Mở vị trí",
+                self.caption,
+                if s.over == Some(Hit::Reveal) {
+                    self.accent
+                } else {
+                    self.muted
+                },
+                true,
+            );
+            self.key(495, foot + 12, 40, "Ctrl");
+            self.key(539, foot + 12, 48, "Enter");
+        } else {
+            self.text(
+                [415, foot, 92, FOOT],
+                "Di chuyển",
+                self.caption,
+                self.muted,
+                true,
+            );
+            self.key(513, foot + 12, 30, "↑");
+            self.key(547, foot + 12, 30, "↓");
+        }
+        self.text([587, foot, 40, FOOT], "Ẩn", self.caption, self.muted, true);
+        self.key(628, foot + 12, 41, "Esc");
     }
 }
 impl Drop for Canvas {
     fn drop(&mut self) {
         unsafe {
-            for f in [self.small, self.body, self.heading, self.sign] {
+            for f in [
+                self.small,
+                self.body,
+                self.heading,
+                self.sign,
+                self.mini,
+                self.tiny,
+                self.caption,
+                self.label,
+            ] {
                 DeleteObject(f);
             }
         }
@@ -256,8 +320,8 @@ unsafe fn render(out: HDC, s: &Panel, preview: bool) {
     let dc = CreateCompatibleDC(out);
     let mut info = BITMAPINFO::default();
     info.bmiHeader.biSize = 40;
-    info.bmiHeader.biWidth = WIDTH;
-    info.bmiHeader.biHeight = -h;
+    info.bmiHeader.biWidth = WIDTH * 2;
+    info.bmiHeader.biHeight = -h * 2;
     info.bmiHeader.biPlanes = 1;
     info.bmiHeader.biBitCount = 32;
     let mut raw = null_mut();
@@ -274,11 +338,11 @@ unsafe fn render(out: HDC, s: &Panel, preview: bool) {
     let painter = Canvas::new(dc, s.night);
     painter.draw(s);
     if preview {
-        let font = face(25, 400, false);
+        let font = face(52, 400, false);
         painter.text(
-            [72, 24, 515, 38],
+            [62, 16, 525, 40],
             if s.text.is_empty() {
-                "Tìm với Jarvis…"
+                "Tìm kiếm với Jarvis"
             } else {
                 &s.text
             },
@@ -294,23 +358,51 @@ unsafe fn render(out: HDC, s: &Panel, preview: bool) {
         DeleteObject(font);
     }
     GdiFlush();
-    let buf = std::slice::from_raw_parts_mut(raw.cast::<u32>(), (WIDTH * h) as usize);
-    if s.glass || preview {
-        for px in buf.iter_mut() {
-            let value = *px & 0xffffff;
-            *px = match value {
-                0x181d30 => pixel_tint(value, 172),
-                0xf4f7ff => pixel_tint(value, 210),
-                0xd8e7ff | 0x38466c => pixel_tint(value, 216),
-                0x59647c | 0xb9cadf => pixel_tint(0xc6e3ff, 125),
-                _ => value | 0xff000000,
-            }
+    let len = (WIDTH * h) as usize;
+    let pixels = std::slice::from_raw_parts_mut(raw.cast::<u32>(), len * 4);
+    // Each output pixel consumes a 2x2 block. Write behind the read position.
+    for y in 0..h as usize {
+        let alpha = if y < HEADER as usize || !(s.glass || preview) {
+            255
+        } else if s.night {
+            218
+        } else {
+            237
+        };
+        for x in 0..WIDTH as usize {
+            let i = 4 * y * WIDTH as usize + x * 2;
+            let j = i + WIDTH as usize * 2;
+            let block = [pixels[i], pixels[i + 1], pixels[j], pixels[j + 1]];
+            let average = |mask| {
+                ((block.iter().map(|v| v & mask).sum::<u32>() + (mask / 255) * 2) >> 2) & mask
+            };
+            let rgb = average(0xff00ff) | average(0xff00);
+            pixels[y * WIDTH as usize + x] = if alpha == 255 {
+                rgb | 0xff000000
+            } else {
+                pixel_tint(rgb, alpha)
+            };
         }
     }
     if preview {
-        sample(buf, h, s)
+        sample(&mut pixels[..len], h, s)
     } else {
-        BitBlt(out, 0, 0, WIDTH, h, dc, 0, 0, SRCCOPY);
+        info.bmiHeader.biWidth = WIDTH;
+        info.bmiHeader.biHeight = -h;
+        SetDIBitsToDevice(
+            out,
+            0,
+            0,
+            WIDTH as _,
+            h as _,
+            0,
+            0,
+            0,
+            h as _,
+            raw,
+            &info,
+            DIB_RGB_COLORS,
+        );
     }
     RestoreDC(dc, checkpoint);
     SelectObject(dc, original);
@@ -350,7 +442,7 @@ fn sample(buf: &mut [u32], h: i32, s: &Panel) {
                 let dy = y - y.clamp(top + r, bottom - r);
                 dx * dx + dy * dy < r * r
             };
-            let fg = if inside(0, 86, 43) || inside(98, h, 28) {
+            let fg = if inside(0, h, 22) {
                 buf[(y * WIDTH + x) as usize]
             } else {
                 0
@@ -402,13 +494,20 @@ fn snapshots() {
     unsafe { render(null_mut(), &s, true) }
     s.night = false;
     s.category = 2;
-    s.text = "bao cao .pdf".into();
+    s.text = "báo cáo".into();
     s.items = [
         "Báo cáo tài chính.pdf",
-        "Báo cáo tháng 12.pdf",
-        "Báo cáo dự án.pdf",
+        "Báo cáo tháng 12.xlsx",
+        "Báo cáo dự án.docx",
     ]
-    .map(|t| Row::link(t, r"D:\Tài liệu\Công việc", 1, ""))
+    .map(|t| {
+        Row::link(
+            t,
+            r"D:\Tài liệu\Công việc",
+            1,
+            r"D:\Tài liệu\Công việc\demo.pdf",
+        )
+    })
     .to_vec();
     unsafe { render(null_mut(), &s, true) }
 }
