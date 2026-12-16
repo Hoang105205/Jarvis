@@ -28,8 +28,6 @@ try {
     Copy-Item target/release/jarvis.exe "$stage/Jarvis.exe"
     Copy-Item target/release/jarvis-cli.exe,docs/START.md,THIRD-PARTY.txt,LICENSE $stage
     New-Item -ItemType File "$stage/portable.flag" | Out-Null
-    $zip='dist/Jarvis-Portable-2.0.0-x64.zip'
-    $exe='dist/Jarvis-Setup-2.0.0-x64.exe'
     Compress-Archive "$stage/*" $zip -Force
     & $Compiler /Q tools/Jarvis.iss
     if($LASTEXITCODE){throw 'Inno Setup failed'}
