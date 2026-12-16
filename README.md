@@ -10,6 +10,12 @@
 
 <p align="center"><img src="assets/hero.png" width="760" alt="Jarvis với giao diện tối, ô tìm kiếm và bốn lối tắt"></p>
 
+## Có gì mới trong [Jarvis 2.0.0](https://github.com/Hoang105205/Jarvis/releases/tag/v2.0.0)?
+
+Ô tìm kiếm và kết quả nằm trên cùng một nền kính. Bạn có thể nhận ra ứng dụng qua biểu tượng Windows, phân biệt tài liệu qua nhãn PDF, XLS, DOC và xem nhanh tệp nằm ở đâu. Khi nhiều tên cùng khớp, Jarvis ưu tiên tài liệu cá nhân hơn tệp trong thư mục hệ thống và thư viện lập trình.
+
+Dùng **Tab** để đổi nhóm kết quả, **Page Up** và **Page Down** để lướt từng trang. Nút **Mở vị trí** đưa bạn đến thư mục chứa tệp trong Explorer.
+
 ## Bắt đầu với Alt + Space
 
 Bạn sắp vào họp. Bản báo cáo nằm trong một thư mục bạn không còn nhớ tên. Nhấn <kbd>Alt</kbd> + <kbd>Space</kbd>, gõ `báo cáo` và chọn tài liệu cần mở. Thêm `.pdf` để chỉ xem tệp PDF. Nhấn <kbd>Ctrl</kbd> + <kbd>Enter</kbd> nếu bạn muốn xem cả thư mục chứa nó.
