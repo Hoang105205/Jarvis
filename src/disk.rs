@@ -173,11 +173,15 @@ impl Library {
         });
     }
     pub fn search(&self, query: &Query) -> Vec<Row> {
+        self.ranked(query, None)
+    }
+    pub fn ranked(&self, query: &Query, boost: Option<&crate::ranking::Boost>) -> Vec<Row> {
         let mut best = std::collections::BinaryHeap::new();
         for (dir, page) in &self.folders {
             if query.root.as_ref().is_some_and(|p| !dir.starts_with(p)) {
                 continue;
             }
+            let scores = boost.and_then(|b| b.directory(dir));
             for &(signature, [begin, middle, tail, stop]) in &page.rows {
                 if query.bits & signature != query.bits {
                     continue;
@@ -196,7 +200,17 @@ impl Library {
                                 "pdf" | "docx" | "doc" | "xlsx" | "pptx" | "odt" | "rtf" | "txt"
                             )
                         });
-                    let hit = (rank, page.penalty, !document, key.len(), name, dir, folder);
+                    let score = scores.and_then(|d| d.get(name)).copied().unwrap_or(0);
+                    let hit = (
+                        rank,
+                        std::cmp::Reverse(score),
+                        page.penalty,
+                        !document,
+                        key.len(),
+                        name,
+                        dir,
+                        folder,
+                    );
                     if best.len() < query.limit {
                         best.push(hit);
                     } else if best.peek().is_some_and(|worst| hit < *worst) {
@@ -207,7 +221,7 @@ impl Library {
         }
         best.into_sorted_vec()
             .into_iter()
-            .map(|(_, _, _, _, name, base, dir)| {
+            .map(|(_, _, _, _, _, name, base, dir)| {
                 Row::link(
                     name,
                     &base.to_string_lossy(),
@@ -585,5 +599,94 @@ mod tests {
         fs::remove_file(new).unwrap();
         wait(0);
         let _ = fs::remove_dir(root);
+    }
+}
+
+#[cfg(test)]
+mod ranking_bench {
+    use super::*;
+    fn sample(n: usize) -> Library {
+        let mut lib = Library::default();
+        for d in 0..n / 100 {
+            let mut page = Listing::default();
+            for i in 0..100 {
+                let name = match i % 5 {
+                    0 => "Báo cáo",
+                    1 => "Resume",
+                    2 => "Invoices",
+                    3 => "project",
+                    _ => "landscape",
+                };
+                page.push(&format!("{name}-{d:05}-{i:02}.pdf"), false)
+            }
+            lib.replace(format!(r"D:\Personal\{d:05}").into(), page);
+        }
+        lib
+    }
+    #[test]
+    fn learned_result_promoted_before_limit() {
+        let lib = sample(1000);
+        let mut v = serde_json::Value::Null;
+        let q = Query::new("resume");
+        let row = Row::link(
+            "Resume-00009-96.pdf",
+            "",
+            1,
+            r"D:\Personal\00009\Resume-00009-96.pdf",
+        );
+        assert!(!lib.search(&q).iter().any(|r| r.title == row.title));
+        crate::ranking::record(&mut v, "resume", &row, 4, 1);
+        let boost = crate::ranking::Boost::new(&v, "resume", 1);
+        assert_eq!(lib.ranked(&q, Some(&boost))[0].title, row.title);
+        assert!(
+            lib.ranked(&Query::new("resume .txt"), Some(&boost))
+                .is_empty()
+        );
+    }
+    #[test]
+    #[ignore = "synthetic timing run"]
+    fn benchmark_lookup() {
+        for n in [100_000, 500_000] {
+            let lib = sample(n);
+            let query = Query::new("resume");
+            let mut elapsed = vec![];
+            let mut top = String::new();
+            let mut v = serde_json::Value::Null;
+            for k in 0..500 {
+                crate::ranking::record(
+                    &mut v,
+                    "test",
+                    &Row::link("test", "", 1, &format!(r"D:\Personal\{k:05}\demo.pdf")),
+                    4,
+                    1,
+                );
+            }
+            let needle = format!("Resume-{:05}-96.pdf", n / 100 - 1);
+            let parent = format!(r"D:\Personal\{:05}", n / 100 - 1);
+            crate::ranking::record(
+                &mut v,
+                "resume",
+                &Row::link(&needle, &parent, 1, &format!(r"{parent}\{needle}")),
+                4,
+                1,
+            );
+            for i in 0..33 {
+                let start = Instant::now();
+                let boost = crate::ranking::Boost::new(&v, "resume", 1);
+                let hits = lib.ranked(&query, Some(&boost));
+                let t = start.elapsed().as_micros();
+                if i >= 3 {
+                    elapsed.push(t)
+                }
+                assert_eq!(hits.len(), 40);
+                top = hits[0].title.clone();
+            }
+            assert_eq!(top, needle);
+            elapsed.sort_unstable();
+            println!(
+                "n={n}, median={}us p95={}us top={top}",
+                elapsed[14], elapsed[28]
+            );
+        }
     }
 }

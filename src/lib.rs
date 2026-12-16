@@ -1,6 +1,7 @@
 pub mod catalog;
 pub mod disk;
 pub mod intent;
+pub mod ranking;
 use std::{env, path::PathBuf};
 use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 
@@ -43,6 +44,16 @@ pub struct Row {
     pub target: Target,
 }
 impl Row {
+    pub fn file_path(&self) -> Option<&str> {
+        match &self.target {
+            Target::Open(p)
+                if matches!(self.symbol, 1 | 2) && std::path::Path::new(p).is_absolute() =>
+            {
+                Some(p)
+            }
+            _ => None,
+        }
+    }
     pub fn link(title: &str, detail: &str, symbol: usize, url: &str) -> Self {
         Self {
             title: title.into(),

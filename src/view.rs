@@ -105,9 +105,189 @@ impl Canvas {
         self.box_at([x + 1, y + 1, w - 2, 21], 9, self.chip);
         self.text([x, y, w, 22], label, self.caption, self.muted, true)
     }
-    unsafe fn draw(&self, s: &Panel) {
+    unsafe fn clipboard(&self, s: &Panel) {
+        let width = s.width();
         let h = s.height();
-        let main = s.is_home();
+        let foot = h - FOOT;
+        let dc = self.dc;
+        self.box_at([0, 0, width, h], 0, self.edge);
+        self.box_at([1, 1, width - 2, h - 2], 42, self.panel);
+        self.box_at([1, 1, width - 2, 71], 42, edit_colors(s.night).0);
+        self.box_at([1, 36, width - 2, 36], 0, edit_colors(s.night).0);
+        self.box_at([1, 72, width - 2, 1], 0, self.edge);
+        for (x, hit, icon) in [
+            (16, Hit::Home, "\u{e77f}"),
+            (370, Hit::Clear, "\u{e711}"),
+            (415, Hit::Filter, "\u{e71c}"),
+            (465, Hit::Settings, "\u{e713}"),
+        ] {
+            if hit == Hit::Clear && s.text.is_empty() {
+                continue;
+            }
+            let active = s.over == Some(hit) || (hit == Hit::Filter && s.filter != 0);
+            if active {
+                self.box_at([x, 17, 38, 38], 20, self.active)
+            }
+            self.text(
+                [x, 16, 38, 40],
+                icon,
+                if hit == Hit::Clear {
+                    self.mini
+                } else {
+                    self.sign
+                },
+                if active { self.accent } else { self.muted },
+                true,
+            )
+        }
+        if s.items.is_empty() {
+            let hint = if s.waiting {
+                s.tr("Đang tìm…", "Searching…")
+            } else if s.filter > 0 || !s.text.is_empty() {
+                s.tr("Không có mục phù hợp", "No matching clips")
+            } else if s.config().mode == 0 {
+                s.tr(
+                    "Lịch sử Windows trống · Cài đặt để chọn chế độ",
+                    "No Windows history · Choose a mode in Settings",
+                )
+            } else {
+                s.tr("Sao chép để thêm mục mới", "Copy something to get started")
+            };
+            self.text([14, 78, width - 28, 53], hint, self.small, self.muted, true);
+        }
+        for (i, e) in s
+            .entries
+            .iter()
+            .enumerate()
+            .skip(s.first())
+            .take(s.visible_rows())
+        {
+            let y = 78 + (i - s.first()) as i32 * 53;
+            let active = s.active == i;
+            if active || s.over == Some(Hit::Row(i)) || s.over == Some(Hit::Pin(i)) {
+                self.box_at(
+                    [8, y + 1, width - 16, 51],
+                    20,
+                    if active { self.active } else { self.chip },
+                )
+            }
+            let (glyph, color) = if e.image.is_some() {
+                ("\u{eb9f}", 0x8758ce)
+            } else if !e.files.is_empty() {
+                ("\u{e8b7}", 0x2469cd)
+            } else if e.text.starts_with("http") {
+                ("\u{e71b}", 0x187989)
+            } else {
+                ("\u{e8d2}", 0x127c72)
+            };
+            self.box_at([20, y + 10, 33, 33], 17, bgr(color));
+            self.text([20, y + 10, 33, 33], glyph, self.mini, 0xffffff, true);
+            if let Some(d) = &e.image
+                && d.len() >= 40
+            {
+                let w = i32::from_le_bytes(d[4..8].try_into().unwrap());
+                let ht = i32::from_le_bytes(d[8..12].try_into().unwrap()).unsigned_abs() as i32;
+                let bits = u16::from_le_bytes(d[14..16].try_into().unwrap());
+                if (1..=16384).contains(&w)
+                    && (1..=16384).contains(&ht)
+                    && matches!(bits, 24 | 32)
+                    && d[..4] == 40u32.to_le_bytes()
+                    && d[16..20] == [0; 4]
+                    && d[32..36] == [0; 4]
+                    && d.len() >= 40 + ((w as usize * bits as usize).div_ceil(32) * 4) * ht as usize
+                {
+                    let n = w.min(ht);
+                    let mut bmi = BITMAPINFO::default();
+                    std::ptr::copy_nonoverlapping(
+                        d.as_ptr(),
+                        (&mut bmi.bmiHeader as *mut BITMAPINFOHEADER).cast(),
+                        40,
+                    );
+                    StretchDIBits(
+                        dc,
+                        40,
+                        (y + 10) * 2,
+                        66,
+                        66,
+                        (w - n) / 2,
+                        (ht - n) / 2,
+                        n,
+                        n,
+                        d[40..].as_ptr().cast(),
+                        &bmi,
+                        0,
+                        SRCCOPY,
+                    );
+                }
+            }
+            self.text(
+                [66, y + 3, 352, 25],
+                &e.row.title,
+                self.body,
+                self.bright,
+                false,
+            );
+            self.text(
+                [66, y + 27, 369, 20],
+                &e.row.detail,
+                self.caption,
+                self.muted,
+                false,
+            );
+            self.text(
+                [422, y, 32, 53],
+                &(i + 1 - s.first()).to_string(),
+                self.caption,
+                self.muted,
+                true,
+            );
+            if e.pinned || active || s.over == Some(Hit::Pin(i)) || s.over == Some(Hit::Row(i)) {
+                self.text(
+                    [457, y, 42, 53],
+                    if e.pinned { "\u{e77a}" } else { "\u{e718}" },
+                    self.mini,
+                    if e.pinned { self.accent } else { self.muted },
+                    true,
+                )
+            }
+        }
+        self.box_at([1, foot, width - 2, 1], 0, self.edge);
+        let filters = if s.en() {
+            ["All", "Text", "Images", "Files", "Pinned"]
+        } else {
+            ["Tất cả", "Chữ", "Ảnh", "Tệp", "Ghim"]
+        };
+        self.text(
+            [20, foot, 230, FOOT],
+            &s.status(),
+            self.caption,
+            self.muted,
+            false,
+        );
+        self.text(
+            [252, foot, 60, FOOT],
+            s.tr("Chép", "Copy"),
+            self.caption,
+            self.muted,
+            true,
+        );
+        self.key(314, foot + 12, 46, "Enter");
+        self.text(
+            [375, foot, 80, FOOT],
+            filters[s.filter],
+            self.label,
+            self.accent,
+            true,
+        );
+        self.key(458, foot + 12, 40, "Tab")
+    }
+    unsafe fn draw(&self, s: &Panel) {
+        if s.clip() {
+            self.clipboard(s);
+            return;
+        }
+        let h = s.height();
+        let main = s.shortcuts();
         let foot = h - FOOT;
         self.box_at([0, 0, WIDTH, h], 0, self.edge);
         self.box_at([1, 1, WIDTH - 2, h - 2], 42, self.panel);
@@ -116,7 +296,11 @@ impl Canvas {
         self.box_at([1, HEADER - 23, WIDTH - 2, 23], 0, top);
         self.box_at([1, HEADER, WIDTH - 2, 1], 0, self.edge);
         for (x, hit, icon) in [
-            (16, Hit::Home, if main { "\u{e721}" } else { "\u{e72b}" }),
+            (
+                16,
+                Hit::Home,
+                if s.is_home() { "\u{e721}" } else { "\u{e72b}" },
+            ),
             (592, Hit::Clear, "\u{e711}"),
             (638, Hit::Settings, "\u{e713}"),
         ] {
@@ -139,10 +323,32 @@ impl Canvas {
                 true,
             )
         }
-        if main {
+        if s.shelf() {
+            self.text(
+                [26, 76, 370, 31],
+                s.tr(
+                    "Khay tệp   ·   Ctrl + Shift + S",
+                    "File Shelf   ·   Ctrl + Shift + S",
+                ),
+                self.label,
+                self.accent,
+                false,
+            );
+            self.text(
+                [554, 76, 116, 31],
+                s.tr("Dọn khay", "Clear shelf"),
+                self.caption,
+                self.muted,
+                true,
+            );
+        } else if s.is_home() {
             self.text(
                 [26, 79, 300, 30],
-                "Truy cập nhanh",
+                if main {
+                    s.tr("Truy cập nhanh", "Quick access")
+                } else {
+                    s.tr("Gợi ý", "Suggestions")
+                },
                 self.caption,
                 self.muted,
                 false,
@@ -159,7 +365,11 @@ impl Canvas {
                 }
                 self.text(
                     [x, 81, w, 31],
-                    session::MODES[i],
+                    if s.en() {
+                        session::MODES_EN[i]
+                    } else {
+                        session::MODES[i]
+                    },
                     if selected { self.label } else { self.small },
                     if selected { self.accent } else { self.muted },
                     true,
@@ -169,12 +379,20 @@ impl Canvas {
         }
         let (start, rh) = s.layout();
         if s.items.is_empty() {
-            let hint = if s.waiting {
-                "Đang tìm…"
+            let hint = if s.shelf() {
+                s.tr(
+                    "Khay trống · Ctrl + S để thêm tệp",
+                    "No files here · Add files with Ctrl + S",
+                )
+            } else if s.waiting {
+                s.tr("Đang tìm…", "Searching…")
             } else if !s.ready && s.category == 2 {
-                "Đang tìm trên các ổ đĩa…"
+                s.tr("Đang tìm trên các ổ đĩa…", "Searching drives…")
             } else {
-                "Không tìm thấy kết quả. Thử từ khóa khác."
+                s.tr(
+                    "Không tìm thấy kết quả. Thử từ khóa khác.",
+                    "No results. Try another search.",
+                )
             };
             self.text(
                 [20, start, WIDTH - 40, foot - start],
@@ -187,7 +405,7 @@ impl Canvas {
         for (i, row) in s.items.iter().enumerate().skip(s.first()).take(5) {
             let y = start + rh * (i - s.first()) as i32;
             let selected = i == s.active;
-            if selected || s.over == Some(Hit::Row(i)) {
+            if selected || s.sel.selected(row) || s.over == Some(Hit::Row(i)) {
                 self.box_at(
                     [10, y + 1, WIDTH - 20, rh - 2],
                     22,
@@ -206,7 +424,11 @@ impl Canvas {
                 self.key(599, y + 16, 40, "Ctrl");
                 self.key(644, y + 16, 24, &(i + 1).to_string());
             } else {
-                let width = if selected { 504 } else { 582 };
+                let width = if selected || drag::candidate(row) {
+                    490
+                } else {
+                    582
+                };
                 self.text(
                     [77, y + 7, width, 25],
                     &row.title,
@@ -216,16 +438,39 @@ impl Canvas {
                 );
                 self.text(
                     [77, y + 32, width, 23],
-                    &row.detail,
+                    if s.shelf() && s.availability.as_ref().is_some_and(|a| a.missing(row)) {
+                        s.tr("Tệp không khả dụng", "File unavailable")
+                    } else {
+                        &row.detail
+                    },
                     self.small,
                     self.muted,
                     false,
                 );
-                if selected {
+                if drag::candidate(row) {
+                    if selected
+                        || s.over == Some(Hit::Row(i))
+                        || s.over == Some(Hit::Preview(i))
+                        || s.over == Some(Hit::Toggle(i))
+                    {
+                        self.text([574, y, 48, rh], "\u{e7b3}", self.mini, self.accent, true);
+                        self.text([623, y, 46, rh], "\u{e739}", self.mini, self.muted, true);
+                    }
+                    if s.sel.selected(row) {
+                        self.box_at([633, y + 20, 26, 24], 12, self.accent);
+                        self.text(
+                            [633, y + 20, 26, 24],
+                            "\u{e73e}",
+                            self.mini,
+                            self.panel,
+                            true,
+                        );
+                    }
+                } else if selected {
                     let verb = match row.target {
-                        Target::Copy(_) => "Chép",
-                        Target::Command(_) => "Chạy",
-                        _ => "Mở",
+                        Target::Copy(_) => s.tr("Chép", "Copy"),
+                        Target::Command(_) => s.tr("Chạy", "Run"),
+                        _ => s.tr("Mở", "Open"),
                     };
                     self.text([578, y, 53, rh], verb, self.caption, self.accent, true);
                     self.text([629, y, 36, rh], "\u{e751}", self.mini, self.accent, true)
@@ -258,39 +503,75 @@ impl Canvas {
             null_mut(),
             DI_NORMAL,
         );
+        let files = s.items.get(s.active).is_some_and(drag::candidate);
+        let has_shelf = !s.sel.shelf.is_empty();
         self.text(
-            [53, foot, 340, FOOT],
+            [
+                52,
+                foot,
+                if has_shelf {
+                    138
+                } else if files {
+                    240
+                } else {
+                    360
+                },
+                FOOT,
+            ],
             &s.status(),
             self.caption,
             self.muted,
             false,
         );
-        if s.can_reveal() {
+        if has_shelf {
+            self.box_at([196, foot + 10, 98, 28], 16, self.active);
             self.text(
-                [400, foot, 95, FOOT],
-                "Mở vị trí",
-                self.caption,
-                if s.over == Some(Hit::Reveal) {
-                    self.accent
-                } else {
-                    self.muted
-                },
+                [196, foot + 10, 98, 28],
+                &format!("{}  {}", s.tr("Khay", "Shelf"), s.sel.shelf.len()),
+                self.label,
+                self.accent,
                 true,
             );
-            self.key(495, foot + 12, 40, "Ctrl");
-            self.key(539, foot + 12, 48, "Enter");
-        } else {
+        }
+        if files {
             self.text(
-                [415, foot, 92, FOOT],
-                "Di chuyển",
+                [300, foot, 98, FOOT],
+                if s.shelf() && s.sel.len() == 0 {
+                    s.tr("Chép hết", "Copy all")
+                } else {
+                    s.tr("Sao chép", "Copy")
+                },
+                self.caption,
+                self.accent,
+                true,
+            );
+            if !s.shelf() {
+                self.text(
+                    [400, foot, 94, FOOT],
+                    s.tr("+ Vào khay", "+ Shelf"),
+                    self.caption,
+                    self.accent,
+                    true,
+                );
+            }
+            self.text(
+                [500, foot, 118, FOOT],
+                s.tr("Mở vị trí", "Show in folder"),
                 self.caption,
                 self.muted,
                 true,
             );
-            self.key(513, foot + 12, 30, "↑");
-            self.key(547, foot + 12, 30, "↓");
+        } else {
+            self.text(
+                [412, foot, 108, FOOT],
+                s.tr("Di chuyển", "Navigate"),
+                self.caption,
+                self.muted,
+                true,
+            );
+            self.key(526, foot + 12, 30, "↑");
+            self.key(561, foot + 12, 30, "↓");
         }
-        self.text([587, foot, 40, FOOT], "Ẩn", self.caption, self.muted, true);
         self.key(628, foot + 12, 41, "Esc");
     }
 }
@@ -336,13 +617,19 @@ unsafe fn render(out: HDC, s: &Panel, preview: bool) {
     SelectObject(dc, GetStockObject(NULL_PEN));
     SetBkMode(dc, TRANSPARENT as _);
     let painter = Canvas::new(dc, s.night);
-    painter.draw(s);
+    if !s.clip() || s.prefs.extra["direct"] != true || !d2::draw(dc, s) {
+        painter.draw(s);
+    }
     if preview {
         let font = face(52, 400, false);
         painter.text(
-            [62, 16, 525, 40],
+            [62, 16, if s.clip() { 302 } else { 525 }, 40],
             if s.text.is_empty() {
-                "Tìm kiếm với Jarvis"
+                if s.clip() {
+                    "Search clipboard"
+                } else {
+                    s.tr("Tìm kiếm với Jarvis", "Search with Jarvis")
+                }
             } else {
                 &s.text
             },
@@ -419,7 +706,7 @@ pub unsafe fn paint(h: HWND) {
 fn sample(_: &mut [u32], _: i32, _: &Panel) {}
 #[cfg(test)]
 fn sample(buf: &mut [u32], h: i32, s: &Panel) {
-    let w = WIDTH + 88;
+    let w = s.width() + 88;
     let height = h + 78;
     let mut bytes = vec![0u8; 54];
     bytes[..2].copy_from_slice(b"BM");
@@ -438,7 +725,7 @@ fn sample(buf: &mut [u32], h: i32, s: &Panel) {
             let x = i - 44;
             let y = j - 39;
             let inside = |top: i32, bottom: i32, r: i32| {
-                let dx = x - x.clamp(r, WIDTH - r);
+                let dx = x - x.clamp(r, s.width() - r);
                 let dy = y - y.clamp(top + r, bottom - r);
                 dx * dx + dy * dy < r * r
             };
@@ -474,7 +761,13 @@ fn sample(buf: &mut [u32], h: i32, s: &Panel) {
         }
     }
     std::fs::write(
-        if s.night {
+        if s.clip() {
+            if s.prefs.extra["direct"] == true {
+                "target/direct.bmp"
+            } else {
+                "target/clipboard.bmp"
+            }
+        } else if s.night {
             "target/hero.bmp"
         } else {
             "target/light.bmp"
@@ -491,23 +784,87 @@ fn snapshots() {
         key: Some(0),
         ..Default::default()
     };
+    s.prefs.extra = serde_json::json!({"en":true});
+    s.items = s.prefs.home();
     unsafe { render(null_mut(), &s, true) }
     s.night = false;
     s.category = 2;
-    s.text = "báo cáo".into();
+    s.text = "launch".into();
     s.items = [
-        "Báo cáo tài chính.pdf",
-        "Báo cáo tháng 12.xlsx",
-        "Báo cáo dự án.docx",
+        ("Launch overview.pdf", "Design"),
+        ("Launch budget.xlsx", "Planning"),
+        ("Launch notes.docx", "Documents"),
+        ("Launch assets.zip", "Exports"),
     ]
-    .map(|t| {
+    .map(|(title, dir)| {
         Row::link(
-            t,
-            r"D:\Tài liệu\Công việc",
+            title,
+            &format!(r"D:\Studio\{dir}"),
             1,
-            r"D:\Tài liệu\Công việc\demo.pdf",
+            &format!(r"D:\Studio\{dir}\{title}"),
         )
     })
     .to_vec();
+    for i in [0, 2] {
+        s.sel.toggle(&s.items, i);
+    }
+    s.sel.stash(s.sel.batch(&s.items, 0));
     unsafe { render(null_mut(), &s, true) }
+    s.category = 4;
+    s.text.clear();
+    s.sel.clear();
+    s.active = 1;
+    s.prefs.extra["mode"] = 2.into();
+    s.entries = [
+        (
+            "https://github.com/Hoang105205/Jarvis",
+            "Pinned   ·   Browser",
+        ),
+        ("The design review starts at 10:00.", "Notes   ·   Just now"),
+        ("Launch overview.pdf", "File Explorer   ·   2 min"),
+        ("cargo build --release --locked", "Terminal   ·   6 min"),
+        (
+            "Design review   /   Thursday at 10:00",
+            "Calendar   ·   1 hr",
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(i, (title, detail))| clips::Item {
+        id: i as u64,
+        pinned: i == 0,
+        text: title.into(),
+        image: None,
+        files: if i == 2 { vec![title.into()] } else { vec![] },
+        row: Row::link(title, detail, 4, ""),
+    })
+    .collect();
+    s.items = s.entries.iter().map(|i| i.row.clone()).collect();
+    for direct in [false, true] {
+        s.prefs.extra["direct"] = direct.into();
+        unsafe {
+            let dc = CreateCompatibleDC(null_mut());
+            let bmp = CreateBitmap(WIDTH, MAX_H, 1, 32, null());
+            let original = SelectObject(dc, bmp);
+            if direct {
+                assert!(d2::draw(dc, &s));
+            }
+            let mut samples = Vec::new();
+            for _ in 0..32 {
+                let start = Instant::now();
+                render(dc, &s, false);
+                GdiFlush();
+                samples.push(start.elapsed().as_micros());
+            }
+            samples.sort();
+            println!(
+                "Clipboard offscreen render direct={direct} median={} p95={}us",
+                samples[16], samples[30]
+            );
+            SelectObject(dc, original);
+            DeleteObject(bmp);
+            DeleteDC(dc);
+        }
+        unsafe { render(null_mut(), &s, true) }
+    }
 }

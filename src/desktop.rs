@@ -97,23 +97,81 @@ pub unsafe fn tray(h: HWND, op: u32) {
         hIcon: LoadIconW(GetModuleHandleW(null()), 101usize as _),
         ..Default::default()
     };
-    let hint = wide(&format!(
-        "Jarvis · {}",
-        app(|p| p.key.map_or("Mở", |i| SHORTCUTS[i]))
-    ));
+    let hint = wide(&app(|p| {
+        format!(
+            "Jarvis 3 · {}  |  {}",
+            p.key.map_or("Lookup", |i| SHORTCUTS[i]),
+            p.clip_key.map_or("Clipboard", |i| controls::CLIP_KEYS[i])
+        )
+    }));
     icon.szTip[..hint.len()].copy_from_slice(&hint);
     let ok = Shell_NotifyIconW(op, &icon) != 0;
     app(|p| p.in_tray = ok && op != NIM_DELETE)
 }
+pub unsafe fn notify(h: HWND, msg: &str) {
+    let mut icon = NOTIFYICONDATAW {
+        cbSize: size_of::<NOTIFYICONDATAW>() as _,
+        uID: 42,
+        hWnd: h,
+        uFlags: NIF_INFO,
+        ..Default::default()
+    };
+    for (a, b) in icon.szInfo.iter_mut().take(255).zip(msg.encode_utf16()) {
+        *a = b
+    }
+    icon.szInfoTitle[..7].copy_from_slice(&wide("Jarvis"));
+    Shell_NotifyIconW(NIM_MODIFY, &icon);
+}
+pub unsafe fn register(h: HWND, clip: bool, i: usize) -> bool {
+    let mods = [
+        MOD_ALT,
+        MOD_ALT | MOD_CONTROL,
+        if clip { MOD_ALT } else { MOD_CONTROL },
+    ];
+    let key = if clip {
+        [VK_C, VK_C, VK_V][i]
+    } else {
+        VK_SPACE
+    };
+    RegisterHotKey(
+        h,
+        if clip { 23 } else { 22 },
+        mods[i] | MOD_NOREPEAT,
+        key as u32,
+    ) != 0
+}
 pub unsafe fn shortcut(h: HWND) {
-    let (wanted, exists) = app(|p| (p.prefs.key as usize, p.in_tray));
-    UnregisterHotKey(h, 22);
-    let mods = [MOD_ALT, MOD_ALT | MOD_CONTROL, MOD_CONTROL];
-    let chosen = (0..3)
+    let (wanted, c, exists) = app(|p| {
+        (
+            p.prefs.key as usize,
+            p.prefs.extra["clip_key"].as_u64().unwrap_or(0) as usize,
+            p.in_tray,
+        )
+    });
+    let lookup = (0..3)
         .map(|n| (wanted + n) % 3)
-        .find(|&i| RegisterHotKey(h, 22, mods[i] | MOD_NOREPEAT, VK_SPACE as u32) != 0);
-    app(|p| p.key = chosen);
+        .find(|&i| register(h, false, i));
+    let clip = (0..3)
+        .map(|n| (c.min(2) + n) % 3)
+        .find(|&i| register(h, true, i));
+    app(|p| {
+        p.key = lookup;
+        p.clip_key = clip;
+    });
     tray(h, if exists { NIM_MODIFY } else { NIM_ADD });
+    if lookup != Some(wanted) || clip != Some(c) {
+        notify(
+            h,
+            &app(|p| {
+                format!(
+                    "{}  {}  ·  {}",
+                    p.tr("Phím bận. Đang dùng", "Shortcut busy. Using"),
+                    p.key.map_or("Tray", |i| SHORTCUTS[i]),
+                    p.clip_key.map_or("Tray", |i| controls::CLIP_KEYS[i])
+                )
+            }),
+        )
+    }
 }
 unsafe fn add(m: HMENU, id: usize, t: &str, checked: bool) {
     AppendMenuW(
@@ -148,121 +206,67 @@ unsafe fn popup(h: HWND, m: HMENU, pt: POINT) -> i32 {
 }
 pub unsafe fn tray_menu(h: HWND) {
     let m = CreatePopupMenu();
-    add(m, 1, "Mở Jarvis", false);
-    add(m, 2, "Cài đặt", false);
-    add(m, 0, "", false);
-    add(m, 3, "Thoát Jarvis", false);
+    app(|p| {
+        add(
+            m,
+            1,
+            &format!("Lookup     {}", p.key.map_or("", |i| SHORTCUTS[i])),
+            false,
+        );
+        add(
+            m,
+            4,
+            &format!(
+                "Clipboard     {}",
+                p.clip_key.map_or("", |i| controls::CLIP_KEYS[i])
+            ),
+            false,
+        );
+        if p.config().mode != 0 {
+            add(
+                m,
+                5,
+                p.tr("Tạm dừng lịch sử", "Pause history"),
+                p.config().paused,
+            );
+            add(
+                m,
+                6,
+                p.tr("Bỏ qua lần sao chép tiếp", "Ignore next copy"),
+                false,
+            );
+        }
+        add(m, 0, "", false);
+        add(m, 2, p.tr("Cài đặt", "Settings"), false);
+        add(m, 3, p.tr("Thoát Jarvis", "Quit Jarvis"), false);
+    });
     let mut pt = POINT::default();
     GetCursorPos(&mut pt);
     match popup(h, m, pt) {
         1 => present(h),
-        2 => {
-            present(h);
-            settings(h)
-        }
+        4 => controls::launch(h, true),
+        2 => settings(h),
         3 => {
             PostMessageW(h, WM_CLOSE, 0, 0);
         }
+        5 => app(|p| {
+            p.prefs.extra["paused"] = (!p.config().paused).into();
+            p.prefs.save();
+            let cfg = p.config();
+            if let Some(c) = &mut p.clips {
+                c.configure(cfg)
+            }
+        }),
+        6 => app(|p| {
+            if let Some(c) = &mut p.clips {
+                c.skip_next()
+            }
+        }),
         _ => {}
     }
 }
 pub unsafe fn settings(h: HWND) {
-    let m = CreatePopupMenu();
-    let (tone, solid, marks, key, excluded) = app(|p| {
-        (
-            p.prefs.tone as usize,
-            p.prefs.solid,
-            p.prefs.bookmarks,
-            p.key,
-            p.prefs.exclude.clone(),
-        )
-    });
-    for (i, name) in ["Theo Windows", "Sáng", "Tối"].iter().enumerate() {
-        add(m, i + 1, name, i == tone)
-    }
-    add(m, 4, "Hiệu ứng kính", !solid);
-    add(m, 0, "", false);
-    for (i, name) in SHORTCUTS.iter().enumerate() {
-        add(m, i + 10, name, key == Some(i))
-    }
-    add(m, 0, "", false);
-    add(m, 20, "Tìm dấu trang trình duyệt", marks);
-    add(m, 21, "Quên lựa chọn đã lưu", false);
-    let disks = jarvis::disk::drives();
-    for (i, root) in disks.iter().enumerate() {
-        let letter = root.to_string_lossy().chars().next().unwrap();
-        add(
-            m,
-            50 + i,
-            &format!("Tìm trên ổ {letter}:"),
-            !excluded.contains(letter),
-        );
-    }
-    add(m, 0, "", false);
-    add(m, 22, "Xem bản phát hành", false);
-    add(m, 23, "Jarvis  ·  Huy Hoang Luu", false);
-    add(m, 24, "Thoát", false);
-    let mut pt = POINT {
-        x: WIDTH - 25,
-        y: 72,
-    };
-    ClientToScreen(h, &mut pt);
-    let id = popup(h, m, pt);
-    match id {
-        1..=4 => {
-            app(|p| {
-                if id == 4 {
-                    p.prefs.solid = !solid
-                } else {
-                    p.prefs.tone = (id - 1) as u8
-                }
-            });
-            theme(h)
-        }
-        10..=12 => {
-            app(|p| p.prefs.key = (id - 10) as u8);
-            shortcut(h)
-        }
-        20 => app(|p| {
-            p.prefs.bookmarks = !marks;
-            p.query(true)
-        }),
-        21 => app(|p| {
-            p.prefs.learned.clear();
-            p.notice = "Đã xóa lựa chọn".into()
-        }),
-        22 => {
-            open(h, "https://github.com/Hoang105205/Jarvis/releases/latest");
-            return;
-        }
-        23 => {
-            open(h, "https://github.com/Hoang105205/Jarvis");
-            return;
-        }
-        24 => {
-            PostMessageW(h, WM_CLOSE, 0, 0);
-            return;
-        }
-        50..=75 => {
-            if let Some(root) = disks.get((id - 50) as usize) {
-                let ch = root.to_string_lossy().chars().next().unwrap();
-                app(|p| {
-                    if excluded.contains(ch) {
-                        p.prefs.exclude.retain(|x| x != ch)
-                    } else {
-                        p.prefs.exclude.push(ch)
-                    }
-                    p.notice = "Khởi động lại Jarvis để đổi ổ tìm kiếm".into();
-                });
-            }
-        }
-        _ => return,
-    }
-    if !app(|p| p.prefs.save()) {
-        app(|p| p.notice = "Không lưu được cài đặt".into())
-    }
-    SetFocus(input(h));
-    redraw(h)
+    crate::settings::open(h)
 }
 pub unsafe fn copy(h: HWND, text: &str) -> bool {
     if OpenClipboard(h) == 0 {

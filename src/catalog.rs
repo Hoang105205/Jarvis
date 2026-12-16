@@ -4,6 +4,86 @@ use std::{
     env, fs,
     path::{Path, PathBuf},
 };
+pub fn actions_in(en: bool) -> Vec<Row> {
+    let mut rows = actions();
+    if en {
+        for (row, title) in rows.iter_mut().zip([
+            "Windows Settings",
+            "Bluetooth",
+            "Wi-Fi",
+            "Sound",
+            "Display",
+            "Installed apps",
+            "Windows Update",
+            "Screen capture",
+            "Clipboard history",
+            "Personalization",
+            "Storage",
+            "Recycle Bin",
+            "Empty Recycle Bin",
+            "Lock computer",
+            "Sleep",
+            "Restart",
+            "Shut down",
+            "Sign out",
+            "Task Manager",
+            "Terminal",
+            "Control Panel",
+            "Rescan files",
+            "Jarvis settings",
+            "Quit Jarvis",
+        ]) {
+            row.title = title.into();
+            row.detail = row.detail.replace("Thao tác", "Action");
+        }
+    }
+    rows
+}
+pub fn localize(rows: &mut [Row]) {
+    for row in rows {
+        row.detail = match row.detail.as_str() {
+            "Gần đây" => "Recent".into(),
+            "Ứng dụng" => "Application".into(),
+            "Enter để sao chép kết quả" => "Enter to copy the result".into(),
+            "Mở đường dẫn" => "Open location".into(),
+            "Mở trong trình duyệt" => "Open in browser".into(),
+            "Tìm trên web bằng trình duyệt" => "Search the web".into(),
+            _ if row.symbol == 5 => row.detail.replace("Dấu trang", "Bookmark"),
+            _ => continue,
+        };
+    }
+}
+pub fn resolve_recent(link: &Row) -> Option<Row> {
+    use windows::{
+        Win32::{
+            System::Com::CoTaskMemFree,
+            UI::Shell::{
+                BHID_LinkTargetItem, IShellItem, SHCreateItemFromParsingName, SIGDN_FILESYSPATH,
+            },
+        },
+        core::HSTRING,
+    };
+    let path = link.file_path()?.replace('/', "\\");
+    unsafe {
+        let item: IShellItem = SHCreateItemFromParsingName(&HSTRING::from(path), None).ok()?;
+        let target: IShellItem = item.BindToHandler(None, &BHID_LinkTargetItem).ok()?;
+        let value = target.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
+        let result = value.to_string();
+        CoTaskMemFree(Some(value.0.cast()));
+        let path = result.ok()?;
+        if path.starts_with("\\\\") {
+            return None;
+        }
+        let file = Path::new(&path);
+        let metadata = file.metadata().ok()?;
+        Some(Row::link(
+            &file.file_name()?.to_string_lossy(),
+            "Gần đây",
+            if metadata.is_dir() { 2 } else { 1 },
+            &path,
+        ))
+    }
+}
 pub fn actions() -> Vec<Row> {
     let mut list: Vec<_> = [
         ("Cài đặt Windows", "ms-settings:"),
