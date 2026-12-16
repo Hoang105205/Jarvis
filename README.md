@@ -1,60 +1,41 @@
-<p align="center"><img src="assets/Jarvis.png" width="116" alt="Jarvis"></p>
-<h1 align="center">Jarvis</h1>
-<p align="center"><strong>Nhớ vài chữ là đủ.</strong><br>Mở ứng dụng, tìm tệp và làm việc ngay từ bàn phím trên Windows.</p>
-<p align="center"><strong>Created by Huy Hoang Luu</strong></p>
-<p align="center">
-  <a href="https://github.com/Hoang105205/Jarvis/releases/download/v2.0.0/Jarvis-Setup-2.0.0-x64.exe"><strong>Tải Jarvis cho Windows</strong></a>
-  &nbsp; · &nbsp; <a href="https://github.com/Hoang105205/Jarvis/releases/download/v2.0.0/Jarvis-Portable-2.0.0-x64.zip">Bản Portable</a>
-  &nbsp; · &nbsp; <a href="docs/START.md">Hướng dẫn sử dụng</a>
-</p>
+<p align="center"><img src="assets/Jarvis.png" width="80" alt=""></p>
 
-<p align="center"><img src="assets/hero.png" width="760" alt="Jarvis với giao diện tối, ô tìm kiếm và bốn lối tắt"></p>
+# Jarvis
 
-## Có gì mới trong [Jarvis 2.0.0](https://github.com/Hoang105205/Jarvis/releases/tag/v2.0.0)?
+**Find a file, check what’s inside, and take it where you need it.** Jarvis is a keyboard launcher and clipboard manager for Windows by Huy Hoang Luu.
 
-Ô tìm kiếm và kết quả nằm trên cùng một nền kính. Bạn có thể nhận ra ứng dụng qua biểu tượng Windows, phân biệt tài liệu qua nhãn PDF, XLS, DOC và xem nhanh tệp nằm ở đâu. Khi nhiều tên cùng khớp, Jarvis ưu tiên tài liệu cá nhân hơn tệp trong thư mục hệ thống và thư viện lập trình.
+Press **Alt + Space** to open Lookup or **Alt + C** to search Clipboard. Both live in the system tray and share your settings.
 
-Dùng **Tab** để đổi nhóm kết quả, **Page Up** và **Page Down** để lướt từng trang. Nút **Mở vị trí** đưa bạn đến thư mục chứa tệp trong Explorer.
+![Jarvis Lookup in dark mode with quick access to apps, files, actions and clipboard](assets/hero.png)
 
-## Bắt đầu với Alt + Space
+## Get Jarvis
 
-Bạn sắp vào họp. Bản báo cáo nằm trong một thư mục bạn không còn nhớ tên. Nhấn <kbd>Alt</kbd> + <kbd>Space</kbd>, gõ `báo cáo` và chọn tài liệu cần mở. Thêm `.pdf` để chỉ xem tệp PDF. Nhấn <kbd>Ctrl</kbd> + <kbd>Enter</kbd> nếu bạn muốn xem cả thư mục chứa nó.
+**The public download is [Jarvis 2.0.0](https://github.com/Hoang105205/Jarvis/releases/tag/v2.0.0).** Choose [Setup for Windows x64](https://github.com/Hoang105205/Jarvis/releases/download/v2.0.0/Jarvis-Setup-2.0.0-x64.exe) or [Portable ZIP](https://github.com/Hoang105205/Jarvis/releases/download/v2.0.0/Jarvis-Portable-2.0.0-x64.zip). Run Setup or extract the entire ZIP and open Jarvis.exe. Press **Alt + Space** to start searching.
 
-<p align="center"><img src="assets/light.png" width="740" alt="Tìm báo cáo trong giao diện sáng với biểu tượng PDF, Excel và Word"></p>
+**This page previews v3.** The separate Clipboard window, file workflows and personalized suggestions below are available in the local review build. To try them from this checkout, follow the [build guide](docs/BUILD.md). Jarvis targets Windows 10 and 11 x64. Windows 11 testing is pending.
 
-## Kéo tệp để đính kèm
+## One search, several files
 
-*Có trong bản phát triển sau v2.0.0.*
+Imagine attaching a résumé, a certificate and a photo to an application. Search for the résumé and press **Alt + P** to check the PDF. Press **Ctrl + S** to put it on the File Shelf. Repeat for the other files, even if they live on different drives.
 
-Mở ô chat hoặc biểu mẫu nhận tệp, nhấn **Alt + Space** và tìm tài liệu. Giữ chuột trái trên dòng kết quả và kéo. Jarvis tạm ẩn để bạn thả tệp vào đúng chỗ. Nhấn **Esc** trong lúc kéo để hủy và quay lại kết quả.
+Open the Shelf with **Ctrl + Shift + S**, press **Ctrl + C** and paste into a folder. To drag the group into an upload area, press **↓** then **Ctrl + A** and drag a selected row. The originals stay in place. Your Shelf clears when you quit Jarvis.
 
-## Thử gõ vài dòng
+![Two files selected in light mode, ready to copy or add to the Shelf](assets/light.png)
 
-| Gõ vào Jarvis | Điều bạn có thể làm |
-| --- | --- |
-| `vsc` | Mở Visual Studio Code bằng tên viết tắt nếu đã cài. |
-| `in: lịch họp` | Tìm cụm từ trong tài liệu văn bản và Office được hỗ trợ. |
-| `200 * 15%` | Nhấn Enter để sao chép kết quả **30**. |
-| `2.5 gb to mb` | Đổi đơn vị ngay trong ô tìm kiếm. |
-| `maps Hồ Gươm` | Mở Google Maps tại truy vấn vừa nhập. |
-| `yt nhạc tập trung` | Tìm nhạc trên YouTube. |
+Lookup learns which results you use. Exact filenames still take priority. Hide suggestions, turn off learning or clear learned choices in Settings.
 
-## Đã có Jarvis trên máy?
+## Find something you copied
 
-Chạy [Setup v2](https://github.com/Hoang105205/Jarvis/releases/download/v2.0.0/Jarvis-Setup-2.0.0-x64.exe) bằng tài khoản đã cài Jarvis. Bộ cài tìm thư mục cũ, đóng ứng dụng đang chạy và giữ các tùy chọn. Chọn **Open Jarvis** ở bước cuối. Bạn không cần gỡ v1.
+Press **Alt + C** and type a few words from anywhere in a clip. Use **Tab** to filter by type. Press **Enter** to copy the result and return to your app. You decide when to paste.
 
-Nếu dùng **Portable**, hãy thoát Jarvis ở khay hệ thống và giải nén ZIP mới đè vào thư mục cũ. Giữ lại thư mục `data`. [Xem hướng dẫn cập nhật](docs/START.md#6-cập-nhật-hoặc-gỡ).
+![Compact Clipboard search with a pinned link, a note and a file](assets/clipboard.png)
 
-## Cài Jarvis
+Jarvis starts in **Windows** mode and reads system clipboard history on demand. Choose **Session** for temporary history or **Encrypted** to keep history under your Windows account. Both require your choice before Jarvis starts recording. Review [what Jarvis stores](docs/PRIVACY.md) before enabling capture.
 
-1. Tải **[Setup](https://github.com/Hoang105205/Jarvis/releases/latest)** cho Windows 10 hoặc 11 x64. Muốn dùng thử mà không cài đặt, chọn **Portable** rồi giải nén cả thư mục.
-2. Thoát ứng dụng khác đang dùng Alt + Space. Chạy bộ cài hoặc mở **Jarvis.exe**. Bạn không cần quyền quản trị.
-3. Nhấn **Alt + Space** rồi gõ. Jarvis tự quét các ổ đĩa cố định. Kết quả xuất hiện dần trong lần quét đầu.
+## Make it yours
 
-Nhấn **Ctrl + ,** để chọn giao diện sáng hoặc tối, hiệu ứng kính, phím tắt và ổ đĩa cần tìm. Khi muốn quay lại công việc, nhấn **Esc**. Jarvis vẫn ở khay hệ thống.
+Open **Ctrl + ,** to switch between English and Vietnamese, choose a light or dark appearance, adjust shortcuts and manage privacy. If a shortcut is taken, right-click the tray icon to see which one is active.
 
-Ảnh minh họa được kết xuất từ giao diện ứng dụng với dữ liệu mẫu. Màu kính phụ thuộc vào Windows và hình nền của bạn.
+[Setup and shortcuts](docs/START.md) · [What’s new in v3](docs/RELEASE-v3.md) · [Build locally](docs/BUILD.md) · [Report a problem](https://github.com/Hoang105205/Jarvis/issues)
 
-[Hướng dẫn cài đặt và sử dụng](docs/START.md) · [Quyền riêng tư](docs/PRIVACY.md) · [Tự build](docs/BUILD.md) · [Báo lỗi](https://github.com/Hoang105205/Jarvis/issues)
-
-© 2026 Huy Hoang Luu · [Điều khoản sử dụng](LICENSE) · [Thư viện đi kèm](THIRD-PARTY.txt)
+*The images above use sample data rendered by Jarvis.*

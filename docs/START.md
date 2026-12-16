@@ -1,89 +1,60 @@
-# Jarvis · Cài đặt và sử dụng
+# Start using Jarvis v3
 
-**Huy Hoang Luu** · Windows 10 22H2 và Windows 11 trên máy x64
+## Run the review build
 
-## 1. Chọn bản tải
+1. Choose **one** package. Extract the complete Review Portable ZIP to a writable folder and open Jarvis.exe, or run Review Setup and launch **Jarvis v3 Review** from Start. The installer works under your Windows account.
+2. Keep `portable.flag` beside Jarvis.exe. Both review packages use a separate `data` folder beside the executable. Keep your usual installation in its original folder.
+3. Right-click the tray icon to check the active shortcuts. If another Jarvis owns Alt + Space, try **Ctrl + Alt + Space**. If Alt + C is busy, try **Ctrl + Alt + C**. You can always open either window from the tray.
+4. Open Lookup and type part of a filename. Allow time for the first scan. If results are missing, check excluded drives in Settings and restart after changing them.
+5. Open Clipboard and press **Ctrl + ,** to review recording options. Windows mode reads system text history on demand. Use **Win + V** to check whether that history is enabled. Session and Encrypted modes start with future copies.
 
-Mở https://github.com/Hoang105205/Jarvis/releases/latest và xem mục **Assets**.
+Press the active shortcut again to hide a window. Press the other shortcut to switch directly. Open Settings from the gear or tray. Jarvis uses Vietnamese on a Vietnamese Windows installation and English otherwise. You can change the language in Settings.
 
-- Chọn **Jarvis-Setup-2.0.0-x64.exe** để cài cho tài khoản hiện tại. Có thể bật tùy chọn khởi động cùng Windows.
-- Chọn **Jarvis-Portable-2.0.0-x64.zip** để chạy trực tiếp sau khi giải nén. Giữ nguyên tệp portable.flag để cài đặt nằm cạnh ứng dụng.
-- Tệp Source code dành cho lập trình viên.
+## Lookup
 
-Tải thêm SHA256SUMS.txt. Trong thư mục tải xuống, mở PowerShell và chạy lệnh tương ứng.
-
-```powershell
-Get-FileHash .\Jarvis-Setup-2.0.0-x64.exe -Algorithm SHA256
-Get-FileHash .\Jarvis-Portable-2.0.0-x64.zip -Algorithm SHA256
-```
-
-So sánh với dòng đúng tên tệp. Nếu khác, không chạy tệp. Mã băm giúp kiểm tra tệp tải về nhưng không thay thế chữ ký nhà phát hành. Bản này chưa ký số. Không tắt Defender nếu nhận cảnh báo.
-
-## 2. Mở lần đầu
-
-Thoát launcher cũ ở khay hệ thống. Cài Setup và chọn **Open Jarvis**, hoặc giải nén ZIP vào thư mục có quyền ghi và chạy **Jarvis.exe**. Mặc định Jarvis tìm trên các ổ đĩa cố định mà tài khoản có thể đọc. Trong lúc quét, một số tệp chưa xuất hiện. Chờ dòng trạng thái kết thúc trước khi kết luận thiếu kết quả.
-
-Gõ tên ứng dụng, tệp hoặc thư mục. Không cần gõ dấu tiếng Việt. Dùng ↑ và ↓ để chọn, Enter để mở. Bấm Ctrl + Enter để hiện vị trí trong Explorer. Chỉ mở tệp bạn tin cậy.
-
-### Kéo thả tệp trong bản phát triển sau v2.0.0
-
-1. Mở ứng dụng đích ở vùng nhận tệp. Nhấn **Alt + Space** rồi gõ tên tệp.
-2. Kiểm tra đường dẫn. Giữ chuột trái trên dòng kết quả và kéo ra ngoài. Jarvis tạm ẩn.
-3. Thả vào vùng đính kèm hoặc vùng tải lên. Ứng dụng nhận quyết định có tải lên ngay hay chờ xác nhận. Jarvis giữ nguyên tệp gốc. Nhấn **Esc** trước khi thả để hủy.
-
-Mỗi lần kéo một tệp. Nếu con trỏ báo không cho thả, thử vùng nhận tệp khác. Một số trang chỉ hỗ trợ nút chọn tệp. Cửa sổ chạy với quyền quản trị có thể chặn thao tác từ Jarvis.
-
-## 3. Dùng bàn phím
-
-| Phím | Tác dụng |
+| Action | Keys |
 | --- | --- |
-| Alt + Space | Hiện hoặc ẩn Jarvis khi ứng dụng đang chạy |
-| Ctrl + A | Chọn toàn bộ nội dung ô tìm kiếm |
-| Page Up / Page Down | Lùi hoặc tiến tối đa năm kết quả |
-| Ctrl + 0 | Về trang chính và xóa truy vấn |
-| Ctrl + 1 | Ứng dụng |
-| Ctrl + 2 | Tệp gần đây hoặc lọc tìm tệp và thư mục |
-| Ctrl + 3 | Cài đặt Windows và thao tác hệ thống |
-| Ctrl + 4 | Lịch sử văn bản của clipboard Windows |
-| Tab / Shift + Tab | Chuyển nhóm |
-| Ctrl + , | Giao diện, phím tắt, dấu trang và ổ đĩa |
-| F5 | Quét lại |
-| Esc | Ẩn xuống khay |
-| Alt + F4 | Thoát Jarvis |
+| Open Lookup | Alt + Space |
+| Switch to Apps, Files, Actions or Clipboard | Ctrl + 1, 2, 3 or 4 |
+| Move into the results | ↑ or ↓ |
+| Preview the current item | Alt + P, or Space in the list |
+| Change preview page | Page Up or Page Down |
+| Toggle a file | Ctrl + click, or Ctrl + Space in the list |
+| Select a range | Shift + click or Shift + ↑ / ↓ |
+| Select loaded files | Ctrl + A in the list |
+| Copy files | Ctrl + C with no search text selected |
+| Copy paths, one per line | Ctrl + Shift + C |
+| Show the file in Explorer | Ctrl + Enter |
+| Add to the Shelf | Ctrl + S |
+| Open or close the Shelf | Ctrl + Shift + S |
+| Remove from the Shelf | Delete in the list |
 
-Bấm biểu tượng Jarvis cạnh đồng hồ để mở lại. Bấm chuột phải để thoát. Nếu Alt + Space đã bị chiếm, di chuột lên biểu tượng để xem phím đang dùng. Jarvis có thể chuyển sang Ctrl + Alt + Space hoặc Ctrl + Space. Muốn mở ẩn từ terminal, dùng `.\Jarvis.exe --background`.
+When editing the query, Space inserts a space and Ctrl + A selects the text. Enter opens a single result or copies an active selection. Esc closes the preview, clears the selection, leaves the Shelf and hides the window in that order.
 
-## 4. Tìm đúng thứ cần mở
+**To send a group**, select files and drag from a selected row into an app that accepts files. Dragging an unselected row takes that file alone. To copy the whole Shelf, open it and press Ctrl + C with no selection. A Shelf entry points to its original file. Moving or deleting a file can make that entry unavailable. Removing an entry leaves the original untouched.
 
-- **Tên tệp** · Gõ `hop dong .pdf .docx`. Dấu chấm lọc đuôi tệp. Có thể chọn nhiều đuôi.
-- **Nội dung** · Gõ `in: ngân sách` hoặc `nd: ngân sách`. Jarvis đọc theo yêu cầu các tệp văn bản, mã nguồn và nội dung XML trong DOCX, XLSX, PPTX. Tìm nội dung không hỗ trợ PDF, tệp quét ảnh hoặc mã hóa. Để tránh khóa máy, mỗi lượt có giới hạn thời gian, dung lượng và số kết quả. Kết quả có thể chưa đầy đủ.
-- **Đường dẫn** · Thử `%APPDATA%` hoặc `~\Downloads`.
-- **Máy tính** · Thử `sqrt(144)`, `2^10`, `255 to hex`, `10 km to mi`, `37 c to f`. Enter sao chép kết quả.
-- **Web** · Dùng `yt`, `maps`, `gh` hoặc `wiki` kèm từ khóa. Chỉ mở trình duyệt khi bạn chọn kết quả web.
-- **Dấu trang** · Bật trong cài đặt để tìm trong Chrome, Edge, Brave, Cốc Cốc và Vivaldi.
-- **Nguồn điện** · Jarvis mở hộp thoại Windows để bạn chọn và xác nhận thao tác.
-- **CLI** · Trong thư mục ứng dụng chạy `.\jarvis-cli.exe q --in "D:\Tai lieu" --files --json bao cao .pdf`. CLI tự quét phạm vi đã chỉ định. Không có --in thì quét các ổ cố định. Có thể dùng --folders, --exact và -n. Mã thoát 0 nếu có kết quả, 1 nếu trống, 2 nếu sai cú pháp.
+## Clipboard
 
-## 5. Xử lý sự cố
+| Action | Keys |
+| --- | --- |
+| Open Clipboard | Alt + C |
+| Cycle through All, Text, Images, Files and Pinned | Tab or Shift + Tab |
+| Preview | Alt + P or pause over a row |
+| Copy and close | Enter or click |
+| Copy a numbered row | Ctrl + its visible number |
+| Request paste into the previous input | Alt + Enter |
+| Request plain text paste | Alt + Shift + Enter |
+| Pin or unpin in Jarvis history | Ctrl + P |
+| Remove a Jarvis history item | Alt + Delete in the list |
 
-Không thấy tệp? Kiểm tra bộ lọc, ổ đĩa được bật và quyền truy cập. Thay đổi danh sách ổ có hiệu lực sau khi thoát và mở lại Jarvis. Nhấn F5 nếu hệ thống bỏ lỡ thay đổi. Ứng dụng bỏ qua mục ẩn, mục hệ thống và không đi sâu vào thư mục chuyển hướng. Không quét ổ mạng. Chỉ mục trong RAM được tạo lại mỗi lần chạy.
+You can also drag a local file group from Clipboard to a receiving app. This gesture leaves your Lookup suggestions unchanged.
 
-Nếu giao diện khó đọc, tắt hiệu ứng kính. Nếu clipboard trống, kiểm tra Win + V. Trước khi gửi báo lỗi, che tên tệp và dữ liệu riêng tư.
+Start with a harmless multi-line note in Session mode. Search for a word from the final line and press Enter. Return to your document and use Ctrl + V. Try explicit paste only with an input you trust. If Jarvis cannot verify the destination or the clipboard changed, check the destination and clipboard before pasting manually. Avoid automatic paste into terminals.
 
-## 6. Cập nhật hoặc gỡ
+Use Settings to pause capture, skip a copy, exclude applications or clear history. Read PRIVACY.md for data limits, deletion and encryption.
 
-### Đã cài bằng Setup
+## Updates and rollback
 
-1. Tải **Jarvis-Setup-2.0.0-x64.exe** từ [Releases](https://github.com/Hoang105205/Jarvis/releases/latest) và kiểm tra mã băm như bước 1.
-2. Mở bộ cài bằng tài khoản Windows đã dùng trước đó. Bấm **Install**. Setup dùng lại thư mục cũ và đóng bản Jarvis trong thư mục đó. Giữ các tùy chọn khởi động cùng Windows và lối tắt nếu bạn vẫn muốn dùng.
-3. Chọn **Open Jarvis** rồi **Finish**. Kiểm tra phiên bản trong **Settings → Apps**. Giao diện, phím tắt và lựa chọn tìm kiếm vẫn lưu trong `%LOCALAPPDATA%\HuyHoangLuu\Jarvis`.
+For a newer review build, quit the review instance from its tray menu. Run the new Review Setup over the review installation, or back up the portable folder and replace its package files while keeping `data`. Use the same Windows account. Choose the normal Setup for public upgrades, which use a separate installation identity.
 
-Nếu Setup yêu cầu thoát, hãy đóng Jarvis từ khay hệ thống và thử lại. Điều này có thể xảy ra khi một bản Portable đang chạy từ thư mục khác. Tệp cập nhật là **Jarvis-Setup**. Mở riêng **Jarvis.exe** chỉ khởi chạy ứng dụng.
-
-### Đang dùng Portable
-
-Thoát Jarvis ở khay hệ thống. Giải nén toàn bộ ZIP mới vào đúng thư mục cũ và cho phép thay tệp trùng tên. Giữ `portable.flag` và thư mục `data`, sau đó mở **Jarvis.exe**. Setup và Portable lưu tùy chọn ở hai nơi riêng biệt.
-
-### Gỡ ứng dụng
-
-Chọn **Settings → Apps → Jarvis → Uninstall** hoặc xóa thư mục Portable. Muốn xóa cả tùy chọn cục bộ của bản cài, xóa thư mục `%LOCALAPPDATA%\HuyHoangLuu\Jarvis` sau khi thoát.
+To return to v2, quit the review instance. Open your existing Jarvis if needed. Remove only the extracted review folder or uninstall **Jarvis v3 Review** in Windows Settings. The review profile can remain after uninstall. Delete its `data` directory only if you want to discard its settings and history.

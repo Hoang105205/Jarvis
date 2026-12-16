@@ -26,7 +26,7 @@ try {
     New-Item -ItemType Directory -Path $stage | Out-Null
     New-Item -ItemType Directory -Path dist -Force | Out-Null
     Copy-Item target/release/jarvis.exe "$stage/Jarvis.exe"
-    Copy-Item target/release/jarvis-cli.exe,docs/START.md,THIRD-PARTY.txt,LICENSE $stage
+    Copy-Item target/release/jarvis-cli.exe,docs/START.md,docs/PRIVACY.md,THIRD-PARTY.txt,LICENSE $stage
     New-Item -ItemType File "$stage/portable.flag" | Out-Null
     Compress-Archive "$stage/*" $zip -Force
     & $Compiler /Q tools/Jarvis.iss

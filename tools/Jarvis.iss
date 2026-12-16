@@ -1,8 +1,8 @@
 [Setup]
 AppId={{CC3BD959-AD6B-4D36-9089-3ECB2767B68A}
 AppName=Jarvis
-AppVersion=2.0.0
-VersionInfoVersion=2.0.0.0
+AppVersion=3.0.0
+VersionInfoVersion=3.0.0.0
 UsePreviousAppDir=yes
 UsePreviousTasks=yes
 DisableDirPage=auto
@@ -22,7 +22,7 @@ MinVersion=10.0
 SetupIconFile=..\assets\Jarvis.ico
 UninstallDisplayIcon={app}\Jarvis.exe
 OutputDir=..\dist
-OutputBaseFilename=Jarvis-Setup-2.0.0-x64
+OutputBaseFilename=Jarvis-Setup-3.0.0-x64
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
@@ -34,6 +34,7 @@ Name: "desktop"; Description: "Create a desktop shortcut"; Flags: unchecked
 Source: "..\target\release\jarvis.exe"; DestName: "Jarvis.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\target\release\jarvis-cli.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\docs\START.md"; DestDir: "{app}"
+Source: "..\docs\PRIVACY.md"; DestDir: "{app}"
 Source: "..\LICENSE"; DestDir: "{app}"
 Source: "..\THIRD-PARTY.txt"; DestDir: "{app}"
 [Icons]
@@ -77,7 +78,8 @@ begin
       Result := 'A newer version of Jarvis is already installed.';
       Exit;
     end;
-  Window := FindWindowByClassName(JarvisClass);
+  Window := FindWindowByClassName(JarvisClass + '.v3');
+  if Window = 0 then Window := FindWindowByClassName(JarvisClass);
   if Window = 0 then Exit;
   Result := 'Exit Jarvis from the system tray, then retry the update.';
   if WindowProcess(Window, Pid) = 0 then Exit;
