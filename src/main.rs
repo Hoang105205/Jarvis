@@ -1,6 +1,7 @@
 #![windows_subsystem = "windows"]
 #![allow(unsafe_op_in_unsafe_fn)]
 mod desktop;
+mod drag;
 mod session;
 mod view;
 use jarvis::{Row, Target, simplify, wide};
@@ -32,6 +33,7 @@ struct Panel {
     active: usize,
     over: Option<Hit>,
     pressed: Option<Hit>,
+    drag_origin: Option<(i32, i32)>,
     wheel: i32,
     key: Option<usize>,
     in_tray: bool,
@@ -57,6 +59,7 @@ impl Default for Panel {
             active: 0,
             over: None,
             pressed: None,
+            drag_origin: None,
             wheel: 0,
             key: None,
             in_tray: false,
@@ -102,6 +105,7 @@ impl Panel {
     fn query(&mut self, reload: bool) {
         self.notice.clear();
         self.pressed = None;
+        self.drag_origin = None;
         self.wheel = 0;
         self.over = None;
         self.active = 0;
@@ -117,6 +121,11 @@ impl Panel {
         }
         if self.waiting {
             return "Đang tìm…".into();
+        }
+        if let Some(Hit::Row(i)) = self.over
+            && self.items.get(i).is_some_and(drag::candidate)
+        {
+            return "Kéo để thả vào ứng dụng khác".into();
         }
         if !self.ready && (self.is_home() || self.category == 2 || self.category == 0) {
             return "Đang cập nhật tệp…".into();
@@ -383,10 +392,46 @@ unsafe fn reveal_selected(h: HWND) {
         dismiss(h)
     }
 }
-unsafe fn pointer(h: HWND, msg: u32, lp: LPARAM) {
+impl Panel {
+    fn press(&mut self, x: i32, y: i32) -> bool {
+        self.pressed = self.hit(x, y);
+        self.drag_origin = match self.pressed {
+            Some(Hit::Row(i)) if drag::candidate(&self.items[i]) => Some((x, y)),
+            _ => None,
+        };
+        self.drag_origin.is_some()
+    }
+    fn take_drag(&mut self, x: i32, y: i32, dx: i32, dy: i32) -> Option<Row> {
+        let (ox, oy) = self.drag_origin?;
+        if (ox - x).abs() < dx && (oy - y).abs() < dy {
+            return None;
+        }
+        self.drag_origin = None;
+        let Hit::Row(i) = self.pressed.take()? else {
+            return None;
+        };
+        self.items.get(i).cloned()
+    }
+}
+unsafe fn pointer(h: HWND, msg: u32, w: WPARAM, lp: LPARAM) {
     let (x, y) = (lp as i16 as i32, (lp >> 16) as i16 as i32);
     let hit = app(|p| p.hit(x, y));
     if msg == WM_MOUSEMOVE {
+        if w & 1 != 0
+            && GetCapture() == h
+            && let Some(row) = app(|p| {
+                p.take_drag(
+                    x,
+                    y,
+                    GetSystemMetrics(SM_CXDRAG),
+                    GetSystemMetrics(SM_CYDRAG),
+                )
+            })
+        {
+            ReleaseCapture();
+            drag::start(h, row);
+            return;
+        }
         if hit.is_some() {
             SetCursor(LoadCursorW(null_mut(), IDC_HAND));
         }
@@ -402,7 +447,14 @@ unsafe fn pointer(h: HWND, msg: u32, lp: LPARAM) {
         }
         return;
     }
-    if app(|p| p.pressed.take()) != hit {
+    let pressed = app(|p| {
+        p.drag_origin = None;
+        p.pressed.take()
+    });
+    if GetCapture() == h {
+        ReleaseCapture();
+    }
+    if pressed != hit {
         return;
     }
     match hit {
@@ -480,8 +532,17 @@ unsafe extern "system" fn window(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESU
             ReleaseCapture();
             SendMessageW(h, WM_NCLBUTTONDOWN, HTCAPTION as usize, 0);
         }
-        WM_LBUTTONDOWN => app(|p| p.pressed = p.hit(l as i16 as i32, (l >> 16) as i16 as i32)),
-        WM_MOUSEMOVE | WM_LBUTTONUP => pointer(h, m, l),
+        WM_LBUTTONDOWN => {
+            if app(|p| p.press(l as i16 as i32, (l >> 16) as i16 as i32)) {
+                SetCapture(h);
+            }
+        }
+        WM_CAPTURECHANGED => app(|p| {
+            p.pressed = None;
+            p.drag_origin = None;
+        }),
+        WM_MOUSEWHEEL if app(|p| p.pressed.is_some()) => {}
+        WM_MOUSEMOVE | WM_LBUTTONUP => pointer(h, m, w, l),
         WM_MOUSEWHEEL => {
             app(|p| p.scroll((w >> 16) as i16 as i32));
             redraw(h)
@@ -496,7 +557,7 @@ unsafe extern "system" fn window(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESU
                 if let Some(s) = &p.engine {
                     for (ticket, rows) in s.answers.try_iter() {
                         if ticket == p.query_id && !p.is_home() {
-                            if !p.waiting && (p.active != 0 || p.pressed.is_some()) {
+                            if !p.waiting && (p.modal || p.active != 0 || p.pressed.is_some()) {
                                 continue;
                             }
                             p.items = rows;
@@ -515,6 +576,7 @@ unsafe extern "system" fn window(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESU
                     p.ready = engine.lib.read().unwrap().ready;
                 }
                 if !p.is_home()
+                    && !p.modal
                     && !p.waiting
                     && p.category <= 2
                     && p.active == 0
@@ -543,8 +605,7 @@ unsafe extern "system" fn window(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESU
 }
 fn main() {
     unsafe {
-        use windows_sys::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
-        CoInitializeEx(null(), COINIT_APARTMENTTHREADED as u32);
+        let _ole = drag::Ole::start().ok();
         windows_sys::Win32::UI::HiDpi::SetProcessDpiAwarenessContext(
             windows_sys::Win32::UI::HiDpi::DPI_AWARENESS_CONTEXT_SYSTEM_AWARE,
         );
@@ -663,6 +724,25 @@ mod interaction {
         p.active = 7;
         assert_eq!(p.hit(50, 150), Some(Hit::Row(3)));
         assert_eq!(p.hit(50, 431), Some(Hit::Row(7)));
+    }
+    #[test]
+    fn dragging_uses_pressed_file_and_consumes_click() {
+        let mut p = Panel {
+            text: "sample".into(),
+            items: vec![
+                Row::link("A", "", 1, r"D:\a.pdf"),
+                Row::link("B", "", 1, r"D:\b.pdf"),
+                Row::link("Web", "", 5, "https://example.com"),
+            ],
+            ..Default::default()
+        };
+        assert!(p.press(100, 210));
+        assert!(p.take_drag(102, 211, 4, 4).is_none());
+        assert_eq!(p.pressed, Some(Hit::Row(1)));
+        assert_eq!(p.take_drag(100, 140, 4, 4).unwrap().title, "B");
+        assert!(p.pressed.is_none());
+        assert!(p.take_drag(50, 80, 4, 4).is_none());
+        assert!(!p.press(100, 280));
     }
     #[test]
     fn touchpad_accumulates_and_wheel_stops_at_edges() {

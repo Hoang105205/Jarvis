@@ -25,6 +25,14 @@ Thoát launcher cũ ở khay hệ thống. Cài Setup và chọn **Open Jarvis**
 
 Gõ tên ứng dụng, tệp hoặc thư mục. Không cần gõ dấu tiếng Việt. Dùng ↑ và ↓ để chọn, Enter để mở. Bấm Ctrl + Enter để hiện vị trí trong Explorer. Chỉ mở tệp bạn tin cậy.
 
+### Kéo thả tệp trong bản phát triển sau v2.0.0
+
+1. Mở ứng dụng đích ở vùng nhận tệp. Nhấn **Alt + Space** rồi gõ tên tệp.
+2. Kiểm tra đường dẫn. Giữ chuột trái trên dòng kết quả và kéo ra ngoài. Jarvis tạm ẩn.
+3. Thả vào vùng đính kèm hoặc vùng tải lên. Ứng dụng nhận quyết định có tải lên ngay hay chờ xác nhận. Jarvis giữ nguyên tệp gốc. Nhấn **Esc** trước khi thả để hủy.
+
+Mỗi lần kéo một tệp. Nếu con trỏ báo không cho thả, thử vùng nhận tệp khác. Một số trang chỉ hỗ trợ nút chọn tệp. Cửa sổ chạy với quyền quản trị có thể chặn thao tác từ Jarvis.
+
 ## 3. Dùng bàn phím
 
 | Phím | Tác dụng |

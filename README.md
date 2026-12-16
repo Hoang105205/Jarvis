@@ -22,6 +22,12 @@ Bạn sắp vào họp. Bản báo cáo nằm trong một thư mục bạn khôn
 
 <p align="center"><img src="assets/light.png" width="740" alt="Tìm báo cáo trong giao diện sáng với biểu tượng PDF, Excel và Word"></p>
 
+## Kéo tệp để đính kèm
+
+*Có trong bản phát triển sau v2.0.0.*
+
+Mở ô chat hoặc biểu mẫu nhận tệp, nhấn **Alt + Space** và tìm tài liệu. Giữ chuột trái trên dòng kết quả và kéo. Jarvis tạm ẩn để bạn thả tệp vào đúng chỗ. Nhấn **Esc** trong lúc kéo để hủy và quay lại kết quả.
+
 ## Thử gõ vài dòng
 
 | Gõ vào Jarvis | Điều bạn có thể làm |

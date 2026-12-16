@@ -216,7 +216,8 @@ pub fn quick(t: &str) -> Option<Row> {
         && PathBuf::from(&path).is_absolute()
         && PathBuf::from(&path).exists()
     {
-        return Some(Row::link(&path, "Mở đường dẫn", 2, &path));
+        let symbol = if PathBuf::from(&path).is_file() { 1 } else { 2 };
+        return Some(Row::link(&path, "Mở đường dẫn", symbol, &path));
     }
     None
 }
