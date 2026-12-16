@@ -73,7 +73,12 @@ unsafe fn effect(h: HWND, on: bool, night: bool) -> bool {
 pub unsafe fn theme(h: HWND) {
     let (tone, solid) = app(|p| (p.prefs.tone, p.prefs.solid));
     let night = tone == 2 || tone == 0 && !pref("AppsUseLightTheme");
-    let glass = effect(h, !solid && pref("EnableTransparency"), night);
+    let opaque_input = GetWindowLongPtrW(input(h), GWL_EXSTYLE) & WS_EX_LAYERED as isize != 0;
+    let glass = effect(
+        h,
+        opaque_input && !solid && pref("EnableTransparency"),
+        night,
+    );
     app(|p| {
         p.glass = glass;
         p.night = night

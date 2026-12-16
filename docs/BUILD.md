@@ -17,6 +17,10 @@ cargo build --release --locked
 3. Kiểm tra ZIP trên tài khoản thường. Mở Jarvis, tìm tệp thử, đổi tên và xóa tệp. Thử phím tắt, giao diện sáng tối, máy tính và khay hệ thống. Kiểm tra cả cài, nâng cấp và gỡ Setup trên máy thử trước khi phân phối rộng.
 4. Đẩy commit đã kiểm tra lên main. Tạo GitHub Release tại đúng commit, đính kèm Setup, Portable và SHA256SUMS.txt. Tải lại và so sánh mã băm. Không thay tệp đã phát hành nếu mã đã đổi.
 
+### Kiểm tra ô tìm kiếm trên nền kính
+
+Bật hiệu ứng kính. Đặt Jarvis trước cửa sổ trắng, gõ `resume tiếng Việt`, rồi bôi đen một phần từ khóa. Lặp lại trên nền đen ở cả giao diện sáng và tối. Chữ, vùng chọn và con trỏ phải rõ trên cả hai nền. Kiểm tra trên cửa sổ thật vì ảnh minh họa không dùng ô nhập của Windows.
+
 ## Tổ chức mã
 
 - src/disk.rs lập chỉ mục thư mục và theo dõi thay đổi.

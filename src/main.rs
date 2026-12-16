@@ -600,6 +600,13 @@ fn main() {
             module,
             null(),
         );
+        // GDI EDIT writes zero alpha on glass. Give the native control its
+        // own opaque surface so the backdrop cannot wash out text or caret.
+        let style = GetWindowLongPtrW(edit, GWL_EXSTYLE);
+        SetWindowLongPtrW(edit, GWL_EXSTYLE, style | WS_EX_LAYERED as isize);
+        if SetLayeredWindowAttributes(edit, 0, 255, LWA_ALPHA) == 0 {
+            SetWindowLongPtrW(edit, GWL_EXSTYLE, style);
+        }
         let face = view::face(26, 400, false);
         SendMessageW(edit, WM_SETFONT, face as usize, 1);
         SendMessageW(edit, 0xc5, 500, 0);
