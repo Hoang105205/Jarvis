@@ -1,9 +1,9 @@
 # Start using Jarvis v3
 
-## Run the review build
+## Install and open
 
-1. Choose **one** package. Extract the complete Review Portable ZIP to a writable folder and open Jarvis.exe, or run Review Setup and launch **Jarvis v3 Review** from Start. The installer works under your Windows account.
-2. Keep `portable.flag` beside Jarvis.exe. Both review packages use a separate `data` folder beside the executable. Keep your usual installation in its original folder.
+1. Download [Jarvis 3.0.0 for Windows x64](https://github.com/Hoang105205/Jarvis/releases/tag/v3.0.0). Choose Setup for a per-user installation or Portable for a self-contained folder. The binaries are unsigned. Compare the SHA-256 hash of your download with SHA256SUMS.txt from the same release.
+2. Run Setup, then open **Jarvis** from Start. For Portable, extract the whole ZIP to a writable folder, keep `portable.flag` beside Jarvis.exe and run Jarvis.exe. Quit any running v3 Review copy before launching the public build.
 3. Right-click the tray icon to check the active shortcuts. If another Jarvis owns Alt + Space, try **Ctrl + Alt + Space**. If Alt + C is busy, try **Ctrl + Alt + C**. You can always open either window from the tray.
 4. Open Lookup and type part of a filename. Allow time for the first scan. If results are missing, check excluded drives in Settings and restart after changing them.
 5. Open Clipboard and press **Ctrl + ,** to review recording options. Windows mode reads text and supported images on demand. Hover over a thumbnail or press Alt + P for a larger preview. Use **Win + V** to check whether that history is enabled. Session and Encrypted modes start with future copies.
@@ -57,6 +57,8 @@ Use Settings to pause capture, skip a copy, exclude applications or clear histor
 
 ## Updates and rollback
 
-For a newer review build, quit the review instance from its tray menu. Run the new Review Setup over the review installation, or back up the portable folder and replace its package files while keeping `data`. Use the same Windows account. Choose the normal Setup for public upgrades, which use a separate installation identity.
+**Installed copy** — Quit Jarvis from its tray menu and back up `%LOCALAPPDATA%\HuyHoangLuu\Jarvis`. Run the new Setup under the same Windows account and keep the existing installation directory. You do not need to uninstall v2 first.
 
-To return to v2, quit the review instance. Open your existing Jarvis if needed. Remove only the extracted review folder or uninstall **Jarvis v3 Review** in Windows Settings. The review profile can remain after uninstall. Delete its `data` directory only if you want to discard its settings and history.
+**Portable** — Quit Jarvis, back up the entire folder and extract the newer ZIP over the program files. Keep the existing `data` directory and `portable.flag`. Encrypted history requires the original Windows account and computer.
+
+**Rollback** — Quit Jarvis. For Portable, restore the complete backup. For Setup, uninstall the newer version, reinstall the [previous version](https://github.com/Hoang105205/Jarvis/releases/tag/v2.0.0) and restore the corresponding profile backup before launching. Keep a separate backup of any new history you want to retain.

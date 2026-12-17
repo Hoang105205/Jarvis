@@ -8,11 +8,17 @@ Press **Alt + Space** to open Lookup or **Alt + C** to search Clipboard. Both li
 
 ![Jarvis Lookup in dark mode with quick access to apps, files, actions and clipboard](assets/hero.png)
 
-## Get Jarvis
+## Download Jarvis for Windows
 
-**The public download is [Jarvis 2.0.0](https://github.com/Hoang105205/Jarvis/releases/tag/v2.0.0).** Choose [Setup for Windows x64](https://github.com/Hoang105205/Jarvis/releases/download/v2.0.0/Jarvis-Setup-2.0.0-x64.exe) or [Portable ZIP](https://github.com/Hoang105205/Jarvis/releases/download/v2.0.0/Jarvis-Portable-2.0.0-x64.zip). Run Setup or extract the entire ZIP and open Jarvis.exe. Press **Alt + Space** to start searching.
+[**Download Setup**](https://github.com/Hoang105205/Jarvis/releases/download/v3.0.0/Jarvis-Setup-3.0.0-x64.exe) · [Portable ZIP](https://github.com/Hoang105205/Jarvis/releases/download/v3.0.0/Jarvis-Portable-3.0.0-x64.zip) · [SHA-256 checksums](https://github.com/Hoang105205/Jarvis/releases/download/v3.0.0/SHA256SUMS.txt)
 
-**This page previews v3.** The separate Clipboard window, file workflows and personalized suggestions below are available in the local review build. To try them from this checkout, follow the [build guide](docs/BUILD.md). Jarvis targets Windows 10 and 11 x64. Windows 11 testing is pending.
+Run Setup and open Jarvis from Start. If you prefer Portable, extract the entire ZIP to a writable folder and open **Jarvis.exe**. Already using the installed version? Run Setup under the same Windows account to upgrade. See the [setup guide](docs/START.md) for portable updates and backups.
+
+Windows 10 and 11 x64. Built and tested on Windows 10. Windows 11 verification is pending.
+
+## What’s new in [Jarvis 3.0.0](https://github.com/Hoang105205/Jarvis/releases/tag/v3.0.0)
+
+Search and Clipboard now have their own shortcuts. Preview files on hover, collect attachments across folders and find copied text or images without leaving the keyboard.
 
 ## One search, several files
 
@@ -34,7 +40,7 @@ Jarvis starts in **Windows** mode and reads system clipboard history on demand. 
 
 ## Make it yours
 
-Open **Ctrl + ,** to switch between English and Vietnamese, choose a light or dark appearance, adjust shortcuts and manage privacy. If a shortcut is taken, right-click the tray icon to see which one is active.
+Press **Ctrl + ,** to switch between English and Vietnamese, choose a light or dark appearance, adjust shortcuts and manage privacy. If a shortcut is taken, right-click the tray icon to see which one is active.
 
 [Setup and shortcuts](docs/START.md) · [What’s new in v3](docs/RELEASE-v3.md) · [Build locally](docs/BUILD.md) · [Report a problem](https://github.com/Hoang105205/Jarvis/issues)
 

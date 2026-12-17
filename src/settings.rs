@@ -405,13 +405,13 @@ unsafe fn page(h: HWND) {
             );
         }
         _ => {
-            label(h, 78, "Jarvis 3.0.0   ·   Local preview\r\nHuy Hoang Luu");
+            label(h, 78, "Jarvis 3.0.0\r\nHuy Hoang Luu");
             label(
                 h,
                 169,
                 tr(
-                    "Bản thử riêng. Cập nhật thủ công từ trang phát hành.",
-                    "Local review build. Updates are installed manually.",
+                    "Cập nhật thủ công từ trang phát hành.",
+                    "Download updates from the releases page.",
                 ),
             );
             button(h, 81, 240, tr("Trang dự án", "Project page"));
