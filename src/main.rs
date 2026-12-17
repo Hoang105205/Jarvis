@@ -8,6 +8,7 @@ mod desktop;
 mod drag;
 mod menu;
 mod preview;
+mod preview_motion;
 mod selection;
 mod session;
 mod settings;
@@ -46,6 +47,7 @@ struct Panel {
     clip_key: Option<usize>,
     last_width: i32,
     hover_preview: bool,
+    hover_start: Option<(i32, i32)>,
     home_query: String,
     home_mode: usize,
     prefs: Prefs,
@@ -88,6 +90,7 @@ impl Default for Panel {
             clip_font: null_mut(),
             last_width: 0,
             hover_preview: false,
+            hover_start: None,
             home_query: String::new(),
             home_mode: 0,
             prefs: Prefs::default(),
@@ -276,19 +279,14 @@ impl Panel {
             return self.tr("Đang cập nhật tệp…", "Indexing files…").into();
         }
         if self.is_home() {
-            return self.key.map_or("Jarvis".into(), |k| {
-                format!("Jarvis   ·   {}", SHORTCUTS[k])
-            });
+            return self
+                .key
+                .map_or("Jarvis".into(), |k| format!("Jarvis     {}", SHORTCUTS[k]));
         }
         if self.items.is_empty() {
             return self.tr("Không có kết quả", "No matches").into();
         }
-        format!(
-            "{} / {} {}",
-            self.active + 1,
-            self.items.len(),
-            self.tr("kết quả", "results")
-        )
+        format!("{} {}", self.items.len(), self.tr("kết quả", "results"))
     }
     fn select(&mut self, offset: isize) {
         if self.items.is_empty() {
@@ -327,7 +325,7 @@ unsafe fn redraw(h: HWND) {
         }
     });
     if let Some((n, width)) = resize {
-        let radius = if width == menu::WIDTH { 26 } else { 44 };
+        let radius = if width == menu::WIDTH { 26 } else { 40 };
         let region = CreateRoundRectRgn(0, 0, width + 1, n + 1, radius, radius);
         if SetWindowRgn(h, region, 1) == 0 {
             DeleteObject(region);
@@ -418,7 +416,7 @@ impl Panel {
         if self.clip() {
             (menu::TOP, menu::ROW)
         } else if self.shortcuts() {
-            (112, 56)
+            (110, 52)
         } else if self.is_home() || self.shelf() {
             (110, 64)
         } else {
@@ -510,6 +508,22 @@ unsafe fn reveal_selected(h: HWND) {
     }
 }
 impl Panel {
+    fn hover_target(&self, hit: Option<Hit>) -> Option<usize> {
+        if self.modal || self.pressed.is_some() || self.prefs.extra["hover"] == false {
+            return None;
+        }
+        match hit {
+            Some(Hit::Row(i) | Hit::Preview(i))
+                if self
+                    .items
+                    .get(i)
+                    .is_some_and(|r| self.clip() || drag::candidate(r)) =>
+            {
+                Some(i)
+            }
+            _ => None,
+        }
+    }
     fn press(&mut self, x: i32, y: i32) -> bool {
         self.pressed = self.hit(x, y);
         self.drag_origin = match self.pressed {
@@ -576,13 +590,36 @@ unsafe fn pointer(h: HWND, msg: u32, w: WPARAM, lp: LPARAM) {
             dwHoverTime: 0,
         };
         TrackMouseEvent(&mut track);
-        if app(|p| std::mem::replace(&mut p.over, hit) != hit) {
-            KillTimer(h, 2);
-            if app(|p| p.hover_preview) {
-                controls::hide_preview(h)
-            }
-            if app(|p| p.clip()) && matches!(hit, Some(Hit::Row(_))) && !preview::visible() {
-                SetTimer(h, 2, 500, None);
+        let mut pt = POINT::default();
+        if GetCursorPos(&mut pt) != 0
+            && app(|p| {
+                if p.hover_start == Some((pt.x, pt.y)) {
+                    true
+                } else {
+                    p.hover_start = None;
+                    false
+                }
+            })
+        {
+            return;
+        }
+        let (old, new) = app(|p| {
+            let prior = p.over;
+            p.over = hit;
+            (prior, p.hover_target(hit))
+        });
+        if old != hit {
+            KillTimer(h, 3);
+            if new.is_none() || app(|p| p.hover_target(old)) != new {
+                KillTimer(h, 2);
+                if new.is_none() && app(|p| p.hover_preview) {
+                    SetTimer(h, 3, 180, None);
+                } else if app(|p| std::mem::take(&mut p.hover_preview)) {
+                    preview::fade();
+                }
+                if new.is_some() && w & 1 == 0 && !preview::visible() {
+                    SetTimer(h, 2, 350, None);
+                }
             }
             redraw(h)
         }
@@ -618,8 +655,8 @@ unsafe fn pointer(h: HWND, msg: u32, w: WPARAM, lp: LPARAM) {
         Some(Hit::Pin(i)) => controls::pin(h, i, false),
         Some(Hit::Toggle(i)) => controls::toggle(h, i, false),
         Some(Hit::Preview(i)) => {
-            if preview::visible() && app(|p| p.active == i) {
-                controls::hide_preview(h)
+            if preview::visible() && app(|p| p.active == i && !p.hover_preview) {
+                controls::close_preview(h)
             } else {
                 app(|p| {
                     p.active = i;
@@ -646,13 +683,23 @@ unsafe extern "system" fn window(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESU
                 c.changed()
             }
         }),
+        WM_TIMER if w == 3 => {
+            if !preview::under_pointer() {
+                KillTimer(h, 3);
+                if app(|p| std::mem::take(&mut p.hover_preview)) {
+                    preview::fade();
+                }
+            }
+        }
         WM_TIMER if w == 2 => {
             KillTimer(h, 2);
-            if let Some(Hit::Row(i)) = app(|p| p.over)
-                && app(|p| p.clip())
+            if let Some(i) = app(|p| p.hover_target(p.over))
                 && IsWindowVisible(h) != 0
+                && GetForegroundWindow() == h
+                && GetAsyncKeyState(VK_LBUTTON as i32) >= 0
+                && !preview::visible()
             {
-                controls::show_preview(h, i, true)
+                controls::show_preview(h, i, true);
             }
         }
         WM_PAINT => view::paint(h),
@@ -714,7 +761,7 @@ unsafe extern "system" fn window(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESU
         0x02a3 => {
             KillTimer(h, 2);
             if app(|p| p.hover_preview) {
-                controls::hide_preview(h)
+                SetTimer(h, 3, 200, None);
             }
             if app(|p| p.over.take().is_some()) {
                 redraw(h)
@@ -728,6 +775,7 @@ unsafe extern "system" fn window(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESU
             SendMessageW(h, WM_NCLBUTTONDOWN, HTCAPTION as usize, 0);
         }
         WM_LBUTTONDOWN => {
+            KillTimer(h, 2);
             if app(|p| p.press(l as i16 as i32, (l >> 16) as i16 as i32)) {
                 SetCapture(h);
             }
@@ -739,6 +787,10 @@ unsafe extern "system" fn window(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESU
         WM_MOUSEWHEEL if app(|p| p.pressed.is_some()) => {}
         WM_MOUSEMOVE | WM_LBUTTONUP => pointer(h, m, w, l),
         WM_MOUSEWHEEL => {
+            KillTimer(h, 2);
+            if app(|p| std::mem::take(&mut p.hover_preview)) {
+                preview::fade();
+            }
             app(|p| p.scroll((w >> 16) as i16 as i32));
             if preview::visible() {
                 controls::show_preview(h, app(|p| p.active), false)
@@ -766,6 +818,7 @@ unsafe extern "system" fn window(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESU
                             if !p.waiting
                                 && (p.modal
                                     || p.sel.len() > 0
+                                    || p.hover_preview
                                     || p.list
                                     || p.active != 0
                                     || p.pressed.is_some())
@@ -904,6 +957,7 @@ fn main() {
 unsafe fn make_window(class: &[u16], title: &[u16]) -> Option<(HWND, HFONT)> {
     let module = GetModuleHandleW(null());
     let wc = WNDCLASSW {
+        style: CS_DROPSHADOW,
         lpfnWndProc: Some(window),
         hInstance: module,
         lpszClassName: class.as_ptr(),
@@ -972,6 +1026,23 @@ mod smoke;
 #[cfg(test)]
 mod interaction {
     use super::*;
+    #[test]
+    fn hover_only_for_files_and_never_during_drag() {
+        let mut p = Panel {
+            items: vec![
+                Row::link("memo", "", 1, r"D:\memo.txt"),
+                Row::link("web", "", 5, "https://example.org"),
+            ],
+            ..Default::default()
+        };
+        assert_eq!(p.hover_target(Some(Hit::Row(0))), Some(0));
+        assert_eq!(p.hover_target(Some(Hit::Row(1))), None);
+        p.pressed = Some(Hit::Row(0));
+        assert_eq!(p.hover_target(Some(Hit::Row(0))), None);
+        p.pressed = None;
+        p.prefs.extra = serde_json::json!({"hover":false});
+        assert_eq!(p.hover_target(Some(Hit::Row(0))), None);
+    }
     #[test]
     fn quick_access_and_results_have_matching_targets() {
         let mut p = Panel::default();

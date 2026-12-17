@@ -516,6 +516,7 @@ fn worker(queue: Queue, hwnd: usize) {
 
 struct Preview {
     hwnd: HWND,
+    pending: Option<(i32, i32, i32)>,
     queue: Queue,
     active: Option<Arc<Source>>,
     current: Option<Arc<Page>>,
@@ -558,15 +559,40 @@ pub fn visible() -> bool {
     STATE.with_borrow(|p| p.as_ref().is_some_and(|v| v.active.is_some()))
 }
 
+pub unsafe fn under_pointer() -> bool {
+    let mut p = POINT::default();
+    if GetCursorPos(&mut p) == 0 {
+        return false;
+    }
+    let dest = WindowFromPoint(p);
+    STATE.with_borrow(|state| state.as_ref().is_some_and(|v| v.hwnd == dest))
+}
 pub unsafe fn hide() {
+    close(false)
+}
+pub unsafe fn fade() {
+    close(true)
+}
+unsafe fn close(animated: bool) {
     if let Some(hwnd) = STATE.with_borrow_mut(|p| {
         let v = p.as_mut()?;
+        v.pending = None;
+        let old = v.current.take();
         v.active = None;
-        v.title.clear();
         v.request();
+        if animated {
+            v.current = old;
+        } else {
+            v.title.clear();
+        }
         Some(v.hwnd)
     }) {
-        ShowWindow(hwnd, SW_HIDE);
+        KillTimer(hwnd, 72);
+        if animated {
+            preview_motion::dismiss(hwnd)
+        } else {
+            preview_motion::stop(hwnd)
+        }
     }
 }
 pub unsafe fn step(delta: i32) {
@@ -606,11 +632,39 @@ fn placement(rect: RECT, work: RECT) -> (i32, i32) {
     )
 }
 
-pub unsafe fn show(owner: HWND, source: Source, night: bool, en: bool) {
+fn fit(rect: RECT, work: RECT, hover: bool) -> Option<(i32, i32, i32, i32, i32)> {
+    let right = work.right - rect.right - 10;
+    let left = rect.left - work.left - 10;
+    let space = right.max(left);
+    if space < 240 {
+        if hover {
+            return None;
+        }
+        let (x, y) = placement(rect, work);
+        return Some((x, y, W, H, 0));
+    }
+    let width = W.min(space).min(((work.bottom - work.top) * W / H).max(1));
+    let height = width * H / W;
+    let (x, side) = if right >= width {
+        (rect.right + 10, 1)
+    } else {
+        (rect.left - 10 - width, -1)
+    };
+    Some((
+        x,
+        rect.top
+            .clamp(work.top, (work.bottom - height).max(work.top)),
+        width,
+        height,
+        side,
+    ))
+}
+pub unsafe fn show(owner: HWND, source: Source, night: bool, en: bool, hover: bool) {
     if STATE.with_borrow(Option::is_none) {
         let class = wide("Jarvis.HuyHoangLuu.QuickLook.v3");
         let module = GetModuleHandleW(null());
         let wc = WNDCLASSW {
+            style: CS_DROPSHADOW,
             lpfnWndProc: Some(window_proc),
             hInstance: module,
             lpszClassName: class.as_ptr(),
@@ -619,7 +673,7 @@ pub unsafe fn show(owner: HWND, source: Source, night: bool, en: bool) {
         };
         RegisterClassW(&wc);
         let hwnd = CreateWindowExW(
-            WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST,
+            WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_LAYERED,
             class.as_ptr(),
             wide("Quick Look").as_ptr(),
             WS_POPUP,
@@ -635,16 +689,13 @@ pub unsafe fn show(owner: HWND, source: Source, night: bool, en: bool) {
         if hwnd.is_null() {
             return;
         }
-        let r = CreateRoundRectRgn(0, 0, W + 1, H + 1, 38, 38);
-        if SetWindowRgn(hwnd, r, 0) == 0 {
-            DeleteObject(r);
-        }
         let q = Queue::default();
         let send = q.clone();
         let id = hwnd as usize;
         std::thread::spawn(move || worker(send, id));
         STATE.set(Some(Preview {
             hwnd,
+            pending: None,
             queue: q,
             active: None,
             current: None,
@@ -683,21 +734,57 @@ pub unsafe fn show(owner: HWND, source: Source, night: bool, en: bool) {
         MonitorFromWindow(owner, MONITOR_DEFAULTTONEAREST),
         &mut info,
     );
-    let (x, y) = placement(rect, info.rcWork);
-    SetWindowPos(
-        hwnd,
-        HWND_TOPMOST,
-        x,
-        y,
-        W,
-        H,
-        SWP_NOACTIVATE | SWP_SHOWWINDOW,
-    );
+    let Some((x, y, width, height, side)) = fit(rect, info.rcWork, hover) else {
+        hide();
+        return;
+    };
+    let mut client = RECT::default();
+    GetClientRect(hwnd, &mut client);
+    if client.right != width || GetWindowRgnBox(hwnd, &mut client) == 0 {
+        SetWindowPos(
+            hwnd,
+            null_mut(),
+            0,
+            0,
+            width,
+            height,
+            SWP_NOZORDER | SWP_NOMOVE | SWP_NOACTIVATE,
+        );
+        let radius = 36 * width / W;
+        let r = CreateRoundRectRgn(0, 0, width + 1, height + 1, radius, radius);
+        if SetWindowRgn(hwnd, r, 0) == 0 {
+            DeleteObject(r);
+        }
+    }
+    // Avoid a loading label flashing before a fast decode.
+    STATE.with_borrow_mut(|s| s.as_mut().unwrap().pending = Some((x, y, side)));
+    if IsWindowVisible(hwnd) != 0 || SetTimer(hwnd, 72, 180, None) == 0 {
+        reveal(hwnd);
+    }
+}
+unsafe fn reveal(hwnd: HWND) {
+    KillTimer(hwnd, 72);
+    if let Some((x, y, side)) = STATE.with_borrow_mut(|s| s.as_mut()?.pending.take()) {
+        preview_motion::open(hwnd, x, y, side);
+    }
     InvalidateRect(hwnd, null(), 0);
 }
 
 unsafe extern "system" fn window_proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     match msg {
+        WM_TIMER if w == 72 => reveal(h),
+        WM_TIMER if w == 71 => preview_motion::tick(h),
+        WM_SHOWWINDOW if w == 0 => {
+            STATE.with_borrow_mut(|p| {
+                if let Some(v) = p
+                    && v.active.is_none()
+                {
+                    v.current = None;
+                    v.title.clear();
+                }
+            });
+            return DefWindowProcW(h, msg, w, l);
+        }
         READY => {
             STATE.with_borrow_mut(|p| {
                 if let Some(v) = p
@@ -707,13 +794,23 @@ unsafe extern "system" fn window_proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -
                     v.current = Some(page);
                 }
             });
-            InvalidateRect(h, null(), 0);
+            if STATE.with_borrow(|s| {
+                s.as_ref()
+                    .is_some_and(|v| v.current.is_some() && v.active.is_some())
+            }) {
+                reveal(h);
+            }
         }
         WM_ERASEBKGND => return 1,
         WM_MOUSEACTIVATE => return MA_NOACTIVATE as _,
         WM_MOUSEWHEEL => step(if w as i32 > 0 { -1 } else { 1 }),
         WM_LBUTTONUP => {
-            let (x, y) = (l as i16 as i32, (l >> 16) as i16 as i32);
+            let mut client = RECT::default();
+            GetClientRect(h, &mut client);
+            let (x, y) = (
+                l as i16 as i32 * W / client.right.max(1),
+                (l >> 16) as i16 as i32 * H / client.bottom.max(1),
+            );
             if x > W - 50 && y < 50 {
                 hide()
             } else if y > H - 50 && x > W - 132 {
@@ -777,10 +874,10 @@ unsafe fn draw(out: HDC, v: &Preview) {
     let prev = SelectObject(dc, bitmap);
     let save = SaveDC(dc);
     let color = |a: u32, b: u32| (if v.night { b } else { a }).swap_bytes() >> 8;
-    let bg = color(0xf9faff, 0x191e2a);
-    let edge = color(0xd9dfeb, 0x424c5f);
+    let bg = color(0xf9f9fa, 0x25262a);
+    let edge = color(0xdcdce0, 0x44454a);
     let fg = color(0x172339, 0xecf1ff);
-    let muted = color(0x404c62, 0xbfc9d9);
+    let muted = color(0x555861, 0xbfc1c7);
     let accent = color(0x1256bb, 0xabdaff);
     SelectObject(dc, GetStockObject(NULL_PEN));
     SelectObject(dc, GetStockObject(DC_BRUSH));
@@ -834,7 +931,14 @@ unsafe fn draw(out: HDC, v: &Preview) {
                 line(
                     [19, 69, W - 18, H - 58],
                     content,
-                    mono,
+                    if v.title.ends_with(".rs")
+                        || v.title.ends_with(".js")
+                        || v.title.ends_with(".py")
+                    {
+                        mono
+                    } else {
+                        small
+                    },
                     fg,
                     DT_WORDBREAK | DT_EDITCONTROL | DT_EXPANDTABS,
                 );
@@ -910,7 +1014,27 @@ unsafe fn draw(out: HDC, v: &Preview) {
             single | DT_CENTER,
         );
     }
-    BitBlt(out, 0, 0, W, H, dc, 0, 0, SRCCOPY);
+    let mut client = RECT::default();
+    GetClientRect(v.hwnd, &mut client);
+    if client.right > 0 && client.right < W {
+        SetStretchBltMode(out, HALFTONE);
+        SetBrushOrgEx(out, 0, 0, null_mut());
+        StretchBlt(
+            out,
+            0,
+            0,
+            client.right,
+            client.bottom,
+            dc,
+            0,
+            0,
+            W,
+            H,
+            SRCCOPY,
+        );
+    } else {
+        BitBlt(out, 0, 0, W, H, dc, 0, 0, SRCCOPY);
+    }
     RestoreDC(dc, save);
     SelectObject(dc, prev);
     for obj in [mono, bold, small, bitmap] {
@@ -953,6 +1077,35 @@ mod tests {
         let pages = text_pages(&long);
         assert!(pages.len() > 50);
         assert_eq!(pages.concat(), long);
+    }
+    #[test]
+    fn compact_preview_fits_beside_results() {
+        let r = RECT {
+            left: 336,
+            top: 350,
+            right: 1030,
+            bottom: 730,
+        };
+        let work = RECT {
+            left: 0,
+            top: 0,
+            right: 1366,
+            bottom: 728,
+        };
+        let (x, y, w, h, _) = fit(r, work, true).unwrap();
+        assert!(x >= r.right && x + w <= work.right && y + h <= work.bottom);
+        assert!(
+            fit(
+                RECT {
+                    left: 20,
+                    right: 1200,
+                    ..r
+                },
+                work,
+                true
+            )
+            .is_none()
+        );
     }
     #[test]
     fn placement_inside_work_area() {
@@ -1082,5 +1235,76 @@ mod tests {
         unsafe {
             windows::Win32::System::Com::CoUninitialize();
         }
+    }
+}
+#[test]
+fn render_quick_look_sample() {
+    unsafe {
+        let hwnd = CreateWindowExW(
+            0,
+            wide("STATIC").as_ptr(),
+            null(),
+            WS_POPUP,
+            0,
+            0,
+            W,
+            H,
+            null_mut(),
+            null_mut(),
+            GetModuleHandleW(null()),
+            null(),
+        );
+        assert!(!hwnd.is_null());
+        let dc = CreateCompatibleDC(null_mut());
+        let mut info = BITMAPINFO::default();
+        let mut raw = null_mut();
+        info.bmiHeader.biSize = 40;
+        info.bmiHeader.biWidth = W;
+        info.bmiHeader.biHeight = -H;
+        info.bmiHeader.biPlanes = 1;
+        info.bmiHeader.biBitCount = 32;
+        let bitmap = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &mut raw, null_mut(), 0);
+        assert!(!bitmap.is_null());
+        let original = SelectObject(dc, bitmap);
+        let page = Page::text(
+            "Launch review\n\nThursday, 10:00 AM\nDesign studio, second floor\n\nBefore the meeting\n\n• Check the final print proof.\n• Confirm the delivery address.\n• Bring both paper samples.\n\nGửi bản thiết kế trước thứ Sáu nhé.",
+            "Text document    216 B",
+        );
+        let v = Preview {
+            hwnd,
+            pending: None,
+            queue: Queue::default(),
+            active: None,
+            current: Some(Arc::new(page)),
+            title: "Launch notes.txt".into(),
+            index: 0,
+            count: 1,
+            night: false,
+            en: true,
+        };
+        draw(dc, &v);
+        GdiFlush();
+        let mut bytes = vec![0u8; 54];
+        bytes[..2].copy_from_slice(b"BM");
+        for (i, n) in [
+            (2, W * H * 4 + 54),
+            (10, 54),
+            (14, 40),
+            (18, W),
+            (22, -H),
+            (26, 0x200001),
+        ] {
+            bytes[i..i + 4].copy_from_slice(&n.to_le_bytes());
+        }
+        bytes.extend_from_slice(std::slice::from_raw_parts(
+            raw.cast::<u8>(),
+            (W * H * 4) as usize,
+        ));
+        assert!(bytes[54..].as_chunks::<4>().0.iter().any(|p| p[0] < 100));
+        std::fs::write("target/quick-look.bmp", bytes).unwrap();
+        SelectObject(dc, original);
+        DeleteObject(bitmap);
+        DeleteDC(dc);
+        DestroyWindow(hwnd);
     }
 }

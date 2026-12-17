@@ -12,6 +12,8 @@ Press the active shortcut again to hide a window. Press the other shortcut to sw
 
 ## Lookup
 
+Pause over a file or a Clipboard entry to preview it beside the list. Move the pointer into the preview to inspect it, or move away to dismiss it. On narrow screens, press **Alt + P** to open Quick Look manually. Toggle **Preview on hover** in Settings → Appearance. Preview transitions follow the Windows animation preference.
+
 | Action | Keys |
 | --- | --- |
 | Open Lookup | Alt + Space |

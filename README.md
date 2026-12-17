@@ -16,7 +16,7 @@ Press **Alt + Space** to open Lookup or **Alt + C** to search Clipboard. Both li
 
 ## One search, several files
 
-Imagine attaching a résumé, a certificate and a photo to an application. Search for the résumé and press **Alt + P** to check the PDF. Press **Ctrl + S** to put it on the File Shelf. Repeat for the other files, even if they live on different drives.
+Imagine attaching a résumé, a certificate and a photo to an application. Search for the résumé, then hover over the file or press **Alt + P** to check the PDF. Press **Ctrl + S** to put it on the File Shelf. Repeat for the other files, even if they live on different drives.
 
 Open the Shelf with **Ctrl + Shift + S**, press **Ctrl + C** and paste into a folder. To drag the group into an upload area, press **↓** then **Ctrl + A** and drag a selected row. The originals stay in place. Your Shelf clears when you quit Jarvis.
 

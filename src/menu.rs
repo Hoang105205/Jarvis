@@ -85,18 +85,18 @@ pub trait Surface {
 pub fn paint(c: &impl Surface, s: &Panel) {
     use Font::*;
     let pair = |day, night| if s.night { night } else { day };
-    let panel = pair(0xf6f7fa, 0x23252b);
+    let panel = pair(0xf6f7fa, 0x242529);
     let edge = pair(0xd2d4da, 0x484a52);
     let fg = pair(0x16191f, 0xf5f6fa);
     let muted = pair(0x60646e, 0xb9bdc8);
-    let blue = pair(0x0969da, 0x1568d4);
+    let blue = pair(0x0866d2, 0x1265ca);
     let hover = pair(0xe4e7ec, 0x393c44);
     let accent = pair(0x065abb, 0x8fc6ff);
     let h = s.height();
     c.fill_rect([0, 0, WIDTH, h], 0, edge);
     c.fill_rect([1, 1, WIDTH - 2, h - 2], 12, panel);
     c.fill_rect([9, 8, WIDTH - 18, 34], 8, edge);
-    c.fill_rect([10, 9, WIDTH - 20, 32], 7, pair(0xffffff, 0x191e2a));
+    c.fill_rect([10, 9, WIDTH - 20, 32], 7, pair(0xffffff, 0x242529));
     c.label([14, 8, 26, 34], "\u{e721}", Icon, muted);
     if !s.text.is_empty() {
         c.label([363, 8, 28, 34], "\u{e711}", Icon, muted);
@@ -119,7 +119,7 @@ pub fn paint(c: &impl Surface, s: &Panel) {
                 if selected { blue } else { hover },
             );
         }
-        let pin = !history && (e.pinned || over || selected);
+        let pin = !history && (e.pinned || over);
         if e.image.is_none() {
             let mut x = 18;
             if !e.files.is_empty() {
@@ -152,14 +152,22 @@ pub fn paint(c: &impl Surface, s: &Panel) {
         if pin {
             c.label(
                 [307, y, 33, rh],
-                if e.pinned { "\u{e77a}" } else { "\u{e718}" },
+                if e.pinned && s.over == Some(Hit::Pin(i)) {
+                    "\u{e77a}"
+                } else {
+                    "\u{e718}"
+                },
                 Icon,
-                secondary,
+                if e.pinned && !selected {
+                    accent
+                } else {
+                    secondary
+                },
             );
         }
         c.label(
             [346, y, 48, rh],
-            &format!("Ctrl {}", i - first + 1),
+            &format!("Ctrl  {}", i - first + 1),
             Small,
             secondary,
         );
@@ -184,7 +192,7 @@ pub fn paint(c: &impl Surface, s: &Panel) {
     c.label([12, foot, 24, 37], "\u{e71c}", Icon, color);
     c.label(
         [40, foot, 110, 37],
-        &format!("{filter}  ·  {}", s.items.len()),
+        &format!("{filter}   {}", s.items.len()),
         Small,
         color,
     );
@@ -251,6 +259,13 @@ unsafe fn thumbnail(dc: HDC, data: &[u8], y: i32) {
     info.bmiHeader.biHeight = -(th as i32);
     info.bmiHeader.biPlanes = 1;
     info.bmiHeader.biBitCount = 32;
+    let checkpoint = SaveDC(dc);
+    let top = y + (120 - th as i32) / 2;
+    let clip = CreateRoundRectRgn(36, top, 37 + tw as i32, top + th as i32 + 1, 16, 16);
+    if !clip.is_null() {
+        SelectClipRgn(dc, clip);
+        DeleteObject(clip);
+    }
     SetDIBitsToDevice(
         dc,
         36,
@@ -265,6 +280,7 @@ unsafe fn thumbnail(dc: HDC, data: &[u8], y: i32) {
         &info,
         DIB_RGB_COLORS,
     );
+    RestoreDC(dc, checkpoint);
 }
 #[test]
 fn mixed_menu_scroll_and_digit_targets() {

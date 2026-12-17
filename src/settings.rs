@@ -210,9 +210,15 @@ unsafe fn page(h: HWND) {
                 ),
                 v["direct"] == true,
             );
+            opt(
+                35,
+                317,
+                tr("Xem trước khi rê chuột", "Preview on hover"),
+                v["hover"] != false,
+            );
             label(
                 h,
-                332,
+                369,
                 tr(
                     "Nếu hiển thị không rõ, hãy tắt hiệu ứng kính hoặc Direct2D.",
                     "Turn off glass or Direct2D if text becomes hard to read.",
@@ -444,6 +450,7 @@ unsafe fn apply(h: HWND, id: i32, owner: HWND) {
         }
         30..=32 => pref.tone = (id - 30) as u8,
         33 => pref.solid = !pref.solid,
+        35 => v["hover"] = json!(v["hover"] == false),
         34 => v["direct"] = json!(v["direct"] != true),
         40..=45 => {
             let clip = id >= 43;

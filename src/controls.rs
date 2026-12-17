@@ -87,15 +87,26 @@ pub unsafe fn launch(h: HWND, clip: bool) {
     }
     switch(h, if clip { 4 } else { 0 }, true);
     place(h, clip);
+    let mut cursor = POINT::default();
+    if GetCursorPos(&mut cursor) != 0 {
+        app(|p| p.hover_start = Some((cursor.x, cursor.y)));
+    }
     ShowWindow(h, SW_RESTORE);
     SetForegroundWindow(h);
     SetFocus(input(h));
     redraw(h);
 }
 pub unsafe fn hide_preview(h: HWND) {
+    KillTimer(h, 3);
     KillTimer(h, 2);
     app(|p| p.hover_preview = false);
     preview::hide();
+}
+pub unsafe fn close_preview(h: HWND) {
+    KillTimer(h, 2);
+    KillTimer(h, 3);
+    app(|p| p.hover_preview = false);
+    preview::fade();
 }
 pub unsafe fn sync_header(h: HWND) {
     let (clip, hint) = app(|p| {
@@ -341,7 +352,10 @@ pub unsafe fn show_preview(h: HWND, i: usize, hover: bool) {
         hide_preview(h);
         return;
     };
-    preview::show(h, src, night, en)
+    preview::show(h, src, night, en, hover);
+    if !preview::visible() {
+        app(|p| p.hover_preview = false);
+    }
 }
 pub unsafe fn click_row(h: HWND, i: usize) {
     let ctrl = down(VK_CONTROL);
@@ -401,6 +415,7 @@ pub unsafe fn navigate(h: HWND, step: isize, shift: bool) {
         p.active
     });
     KillTimer(h, 2);
+    KillTimer(h, 3);
     if preview::visible() {
         show_preview(h, i, false)
     }
@@ -416,7 +431,7 @@ pub unsafe fn keyboard(h: HWND, key: u16) -> bool {
         match key {
             VK_P => {
                 if preview::visible() {
-                    hide_preview(h)
+                    close_preview(h)
                 } else {
                     show_preview(h, active, false)
                 }
@@ -477,7 +492,7 @@ pub unsafe fn keyboard(h: HWND, key: u16) -> bool {
     match key {
         VK_ESCAPE => {
             if preview::visible() {
-                hide_preview(h)
+                close_preview(h)
             } else if app(|p| p.sel.len() > 0) {
                 app(|p| p.sel.clear());
                 redraw(h)
@@ -491,7 +506,7 @@ pub unsafe fn keyboard(h: HWND, key: u16) -> bool {
         VK_DELETE if shelf_open && list => remove(h, false),
         VK_SPACE if list => {
             if preview::visible() {
-                hide_preview(h)
+                close_preview(h)
             } else {
                 show_preview(h, active, false)
             }

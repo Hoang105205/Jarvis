@@ -6,9 +6,9 @@ fn bgr(hex: u32) -> u32 {
 }
 pub fn edit_colors(night: bool) -> (u32, u32) {
     if night {
-        (bgr(0x191e2a), bgr(0xf1f6ff))
+        (bgr(0x242529), bgr(0xf6f6f7))
     } else {
-        (bgr(0xffffff), bgr(0x172339))
+        (bgr(0xffffff), bgr(0x1b1c20))
     }
 }
 pub unsafe fn face(size: i32, weight: i32, icons: bool) -> HFONT {
@@ -71,20 +71,20 @@ impl Canvas {
         Self {
             dc,
             small: face(29, 400, false),
-            body: face(34, 600, false),
-            heading: face(35, 600, false),
+            body: face(32, 600, false),
+            heading: face(33, 500, false),
             sign: face(43, 400, true),
             tiny: face(22, 700, false),
-            caption: face(28, 500, false),
+            caption: face(26, 400, false),
             label: face(29, 600, false),
             mini: face(31, 400, true),
             bright: edit_colors(dark).1,
-            muted: pair(0x404c62, 0xbfc9d9),
-            edge: pair(0xd9dfeb, 0x424c5f),
-            panel: pair(0xf9faff, 0x171c27),
-            active: pair(0xd2e5ff, 0x2b456c),
-            accent: pair(0x114da6, 0xabdaff),
-            chip: pair(0xffffff, 0x303954),
+            muted: pair(0x555861, 0xc1c3c8),
+            edge: pair(0xdadce0, 0x45464b),
+            panel: pair(0xfafafb, 0x242529),
+            active: pair(0xdceaff, 0x28496e),
+            accent: pair(0x075dbe, 0x99cbff),
+            chip: pair(0xeceef1, 0x36383e),
         }
     }
     unsafe fn box_at(&self, region: [i32; 4], radius: i32, color: u32) {
@@ -114,8 +114,6 @@ impl Canvas {
         DrawTextW(self.dc, wide(t).as_ptr(), -1, &mut bounds, flags);
     }
     unsafe fn key(&self, x: i32, y: i32, w: i32, label: &str) {
-        self.box_at([x, y, w, 23], 10, self.edge);
-        self.box_at([x + 1, y + 1, w - 2, 21], 9, self.chip);
         self.text([x, y, w, 22], label, self.caption, self.muted, true)
     }
     unsafe fn clipboard(&self, s: &Panel) {
@@ -131,9 +129,9 @@ impl Canvas {
         let main = s.shortcuts();
         let foot = h - FOOT;
         self.box_at([0, 0, WIDTH, h], 0, self.edge);
-        self.box_at([1, 1, WIDTH - 2, h - 2], 42, self.panel);
+        self.box_at([1, 1, WIDTH - 2, h - 2], 40, self.panel);
         let top = edit_colors(s.night).0;
-        self.box_at([1, 1, WIDTH - 2, HEADER - 1], 42, top);
+        self.box_at([1, 1, WIDTH - 2, HEADER - 1], 40, top);
         self.box_at([1, HEADER - 23, WIDTH - 2, 23], 0, top);
         self.box_at([1, HEADER, WIDTH - 2, 1], 0, self.edge);
         for (x, hit, icon) in [
@@ -197,12 +195,10 @@ impl Canvas {
         } else {
             for (i, &(x, w)) in TABS.iter().enumerate() {
                 let selected = i == s.category;
-                if selected || s.over == Some(Hit::Tab(i)) {
-                    self.box_at(
-                        [x, 82, w, 30],
-                        16,
-                        if selected { self.active } else { self.chip },
-                    )
+                if selected {
+                    self.box_at([x + w / 2 - 12, 111, 24, 2], 2, self.accent);
+                } else if s.over == Some(Hit::Tab(i)) {
+                    self.box_at([x, 82, w, 30], 12, self.chip);
                 }
                 self.text(
                     [x, 81, w, 31],
@@ -216,7 +212,7 @@ impl Canvas {
                     true,
                 )
             }
-            self.key(625, 85, 44, "Tab");
+            self.key(612, 85, 60, "Tab");
         }
         let (start, rh) = s.layout();
         if s.items.is_empty() {
@@ -246,45 +242,70 @@ impl Canvas {
         for (i, row) in s.items.iter().enumerate().skip(s.first()).take(5) {
             let y = start + rh * (i - s.first()) as i32;
             let selected = i == s.active;
-            if selected || s.sel.selected(row) || s.over == Some(Hit::Row(i)) {
+            let over = matches!(s.over,Some(Hit::Row(n)|Hit::Toggle(n)|Hit::Preview(n)) if n==i);
+            if selected || over {
                 self.box_at(
                     [10, y + 1, WIDTH - 20, rh - 2],
-                    22,
+                    16,
                     if selected { self.active } else { self.chip },
                 )
             }
-            self.badge(26, y + rh / 2 - 18, row);
             if main {
+                let glyph = ["\u{e80a}", "\u{e8d5}", "\u{e945}", "\u{e77f}"][i.min(3)];
+                let tint = if selected { self.accent } else { self.muted };
+                if i == 1 {
+                    let top = 2 * (y + rh / 2) - 15;
+                    let pen = CreatePen(PS_SOLID, 3, tint);
+                    let old = SelectObject(self.dc, pen);
+                    let points = [(0, 0), (14, 0), (19, 5), (38, 5), (38, 30), (0, 30), (0, 0)]
+                        .map(|(x, y)| POINT {
+                            x: 61 + x,
+                            y: top + y,
+                        });
+                    Polyline(self.dc, points.as_ptr(), points.len() as i32);
+                    MoveToEx(self.dc, 61, top + 11, null_mut());
+                    LineTo(self.dc, 99, top + 11);
+                    SelectObject(self.dc, old);
+                    DeleteObject(pen);
+                } else {
+                    self.text([22, y, 36, rh], glyph, self.sign, tint, true);
+                }
                 self.text(
-                    [77, y, 460, rh],
+                    [68, y, 470, rh],
                     &row.title,
                     self.heading,
                     self.bright,
                     false,
                 );
-                self.key(599, y + 16, 40, "Ctrl");
-                self.key(644, y + 16, 24, &(i + 1).to_string());
+                self.text(
+                    [585, y, 88, rh],
+                    &format!("Ctrl   {}", i + 1),
+                    self.caption,
+                    self.muted,
+                    true,
+                );
             } else {
-                let width = if selected || drag::candidate(row) {
+                self.badge(24, y + rh / 2 - 18, row);
+                let width = if selected || over || s.sel.selected(row) {
                     490
                 } else {
                     582
                 };
                 self.text(
-                    [77, y + 7, width, 25],
+                    [73, y + 8, width, 23],
                     &row.title,
                     self.body,
                     self.bright,
                     false,
                 );
                 self.text(
-                    [77, y + 32, width, 23],
+                    [73, y + 31, width, 22],
                     if s.shelf() && s.availability.as_ref().is_some_and(|a| a.missing(row)) {
                         s.tr("Tệp không khả dụng", "File unavailable")
                     } else {
                         &row.detail
                     },
-                    self.small,
+                    self.caption,
                     self.muted,
                     false,
                 );
@@ -325,33 +346,14 @@ impl Canvas {
             self.box_at([WIDTH - 7, start + 7 + pos, 3, thumb], 3, self.edge)
         }
         self.box_at([1, foot, WIDTH - 2, 1], 0, self.edge);
-        let mark = LoadImageW(
-            GetModuleHandleW(null()),
-            101usize as _,
-            IMAGE_ICON,
-            44,
-            44,
-            LR_SHARED,
-        ) as HICON;
-        DrawIconEx(
-            self.dc,
-            44,
-            2 * foot + 26,
-            mark,
-            44,
-            44,
-            0,
-            null_mut(),
-            DI_NORMAL,
-        );
         let files = s.items.get(s.active).is_some_and(drag::candidate);
         let has_shelf = !s.sel.shelf.is_empty();
         self.text(
             [
-                52,
+                25,
                 foot,
                 if has_shelf {
-                    138
+                    165
                 } else if files {
                     240
                 } else {
@@ -365,9 +367,15 @@ impl Canvas {
             false,
         );
         if has_shelf {
-            self.box_at([196, foot + 10, 98, 28], 16, self.active);
             self.text(
-                [196, foot + 10, 98, 28],
+                [194, foot, 28, FOOT],
+                "\u{e7b8}",
+                self.mini,
+                self.accent,
+                true,
+            );
+            self.text(
+                [216, foot, 78, FOOT],
                 &format!("{}  {}", s.tr("Khay", "Shelf"), s.sel.shelf.len()),
                 self.label,
                 self.accent,
@@ -389,7 +397,7 @@ impl Canvas {
             if !s.shelf() {
                 self.text(
                     [400, foot, 94, FOOT],
-                    s.tr("+ Vào khay", "+ Shelf"),
+                    s.tr("Thêm vào khay", "Add to shelf"),
                     self.caption,
                     self.accent,
                     true,
@@ -410,8 +418,20 @@ impl Canvas {
                 self.muted,
                 true,
             );
-            self.key(526, foot + 12, 30, "↑");
-            self.key(561, foot + 12, 30, "↓");
+            self.text(
+                [518, foot, 24, FOOT],
+                "\u{e74a}",
+                self.mini,
+                self.muted,
+                true,
+            );
+            self.text(
+                [543, foot, 24, FOOT],
+                "\u{e74b}",
+                self.mini,
+                self.muted,
+                true,
+            );
         }
         self.key(628, foot + 12, 41, "Esc");
     }
@@ -579,27 +599,18 @@ fn sample(buf: &mut [u32], h: i32, s: &Panel) {
                 let dy = y - y.clamp(top + r, bottom - r);
                 dx * dx + dy * dy < r * r
             };
-            let fg = if inside(0, h, if s.clip() { 13 } else { 22 }) {
+            let fg = if inside(0, h, if s.clip() { 13 } else { 20 }) {
                 buf[(y * WIDTH + x) as usize]
             } else {
                 0
             };
             let u = i as f32 / w as f32;
             let v = j as f32 / height as f32;
-            let a = (-((u - 0.08).powi(2) + (v - 0.18).powi(2)) * 5.).exp();
-            let b = (-((u - 0.84).powi(2) + (v - 0.81).powi(2)) * 6.).exp();
+            let n = (u + v) / 2.;
             let bg = if s.night {
-                [
-                    39. + 96. * a + 130. * b,
-                    17. + 95. * a + 18. * b,
-                    8. + 15. * a + 70. * b,
-                ]
+                [75. + 24. * n, 67. + 20. * n, 60. + 17. * n]
             } else {
-                [
-                    250. - 8. * a,
-                    221. + 26. * a - 62. * b,
-                    184. - 70. * a + 34. * b,
-                ]
+                [212. + 17. * n, 208. + 17. * n, 202. + 17. * n]
             };
             for (k, channel) in bg.iter().enumerate() {
                 bytes.push(
@@ -619,6 +630,8 @@ fn sample(buf: &mut [u32], h: i32, s: &Panel) {
             } else {
                 "target/clipboard.bmp"
             }
+        } else if !s.en() {
+            "target/lookup-vi.bmp"
         } else if s.night {
             "target/hero.bmp"
         } else {
@@ -662,6 +675,13 @@ fn snapshots() {
     }
     s.sel.stash(s.sel.batch(&s.items, 0));
     unsafe { render(null_mut(), &s, true) }
+    s.night = true;
+    s.prefs.extra["en"] = false.into();
+    s.items[0].title = "Bản kế hoạch ra mắt sản phẩm và lịch bàn giao quý IV.pdf".into();
+    s.items[0].detail = r"D:\Dự án\Bản phê duyệt\Tháng 12".into();
+    unsafe { render(null_mut(), &s, true) }
+    s.night = false;
+    s.prefs.extra["en"] = true.into();
     s.category = 4;
     s.text.clear();
     s.sel.clear();
