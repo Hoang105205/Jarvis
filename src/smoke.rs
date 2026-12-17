@@ -30,10 +30,13 @@ fn hidden_window_lookup_shelf_clipboard() {
             }
             switch(h, if i % 2 == 0 { 4 } else { 0 }, true);
             assert_eq!(IsWindowVisible(h), 0);
-            assert_eq!(app(|p| p.width()), if i % 2 == 0 { 520 } else { WIDTH });
+            assert_eq!(
+                app(|p| p.width()),
+                if i % 2 == 0 { menu::WIDTH } else { WIDTH }
+            );
             let mut r = RECT::default();
             GetClientRect(input(h), &mut r);
-            assert_eq!(r.right, if i % 2 == 0 { 308 } else { 528 });
+            assert_eq!(r.right, if i % 2 == 0 { menu::INPUT } else { 528 });
         }
         eprintln!(
             "200 hidden transitions GDI/USER {before:?} -> {:?}",

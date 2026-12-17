@@ -52,6 +52,19 @@ struct Canvas {
     accent: u32,
     chip: u32,
 }
+impl menu::Surface for Canvas {
+    fn fill_rect(&self, r: [i32; 4], radius: i32, color: u32) {
+        unsafe { self.box_at(r, 2 * radius, bgr(color)) }
+    }
+    fn label(&self, r: [i32; 4], text: &str, font: menu::Font, color: u32) {
+        let (f, center) = match font {
+            menu::Font::Text => (self.small, false),
+            menu::Font::Small => (self.caption, false),
+            menu::Font::Icon => (self.mini, true),
+        };
+        unsafe { self.text(r, text, f, bgr(color), center) }
+    }
+}
 impl Canvas {
     unsafe fn new(dc: HDC, dark: bool) -> Self {
         let pair = |day, night| bgr(if dark { night } else { day });
@@ -106,169 +119,8 @@ impl Canvas {
         self.text([x, y, w, 22], label, self.caption, self.muted, true)
     }
     unsafe fn clipboard(&self, s: &Panel) {
-        let width = s.width();
-        let h = s.height();
-        let foot = h - FOOT;
-        let dc = self.dc;
-        self.box_at([0, 0, width, h], 0, self.edge);
-        self.box_at([1, 1, width - 2, h - 2], 42, self.panel);
-        self.box_at([1, 1, width - 2, 71], 42, edit_colors(s.night).0);
-        self.box_at([1, 36, width - 2, 36], 0, edit_colors(s.night).0);
-        self.box_at([1, 72, width - 2, 1], 0, self.edge);
-        for (x, hit, icon) in [
-            (16, Hit::Home, "\u{e77f}"),
-            (370, Hit::Clear, "\u{e711}"),
-            (415, Hit::Filter, "\u{e71c}"),
-            (465, Hit::Settings, "\u{e713}"),
-        ] {
-            if hit == Hit::Clear && s.text.is_empty() {
-                continue;
-            }
-            let active = s.over == Some(hit) || (hit == Hit::Filter && s.filter != 0);
-            if active {
-                self.box_at([x, 17, 38, 38], 20, self.active)
-            }
-            self.text(
-                [x, 16, 38, 40],
-                icon,
-                if hit == Hit::Clear {
-                    self.mini
-                } else {
-                    self.sign
-                },
-                if active { self.accent } else { self.muted },
-                true,
-            )
-        }
-        if s.items.is_empty() {
-            let hint = s.clip_hint();
-            self.text([14, 78, width - 28, 53], hint, self.small, self.muted, true);
-        }
-        for (i, e) in s
-            .entries
-            .iter()
-            .enumerate()
-            .skip(s.first())
-            .take(s.visible_rows())
-        {
-            let y = 78 + (i - s.first()) as i32 * 53;
-            let active = s.active == i;
-            if active || s.over == Some(Hit::Row(i)) || s.over == Some(Hit::Pin(i)) {
-                self.box_at(
-                    [8, y + 1, width - 16, 51],
-                    20,
-                    if active { self.active } else { self.chip },
-                )
-            }
-            let (glyph, color) = if e.image.is_some() {
-                ("\u{eb9f}", 0x8758ce)
-            } else if !e.files.is_empty() {
-                ("\u{e8b7}", 0x2469cd)
-            } else if e.text.starts_with("http") {
-                ("\u{e71b}", 0x187989)
-            } else {
-                ("\u{e8d2}", 0x127c72)
-            };
-            self.box_at([20, y + 10, 33, 33], 17, bgr(color));
-            self.text([20, y + 10, 33, 33], glyph, self.mini, 0xffffff, true);
-            if let Some(d) = &e.image
-                && d.len() >= 40
-            {
-                let w = i32::from_le_bytes(d[4..8].try_into().unwrap());
-                let ht = i32::from_le_bytes(d[8..12].try_into().unwrap()).unsigned_abs() as i32;
-                let bits = u16::from_le_bytes(d[14..16].try_into().unwrap());
-                if (1..=16384).contains(&w)
-                    && (1..=16384).contains(&ht)
-                    && matches!(bits, 24 | 32)
-                    && d[..4] == 40u32.to_le_bytes()
-                    && d[16..20] == [0; 4]
-                    && d[32..36] == [0; 4]
-                    && d.len() >= 40 + ((w as usize * bits as usize).div_ceil(32) * 4) * ht as usize
-                {
-                    let n = w.min(ht);
-                    let mut bmi = BITMAPINFO::default();
-                    std::ptr::copy_nonoverlapping(
-                        d.as_ptr(),
-                        (&mut bmi.bmiHeader as *mut BITMAPINFOHEADER).cast(),
-                        40,
-                    );
-                    StretchDIBits(
-                        dc,
-                        40,
-                        (y + 10) * 2,
-                        66,
-                        66,
-                        (w - n) / 2,
-                        (ht - n) / 2,
-                        n,
-                        n,
-                        d[40..].as_ptr().cast(),
-                        &bmi,
-                        0,
-                        SRCCOPY,
-                    );
-                }
-            }
-            self.text(
-                [66, y + 3, 352, 25],
-                &e.row.title,
-                self.body,
-                self.bright,
-                false,
-            );
-            self.text(
-                [66, y + 27, 369, 20],
-                &e.row.detail,
-                self.caption,
-                self.muted,
-                false,
-            );
-            self.text(
-                [422, y, 32, 53],
-                &(i + 1 - s.first()).to_string(),
-                self.caption,
-                self.muted,
-                true,
-            );
-            if e.pinned || active || s.over == Some(Hit::Pin(i)) || s.over == Some(Hit::Row(i)) {
-                self.text(
-                    [457, y, 42, 53],
-                    if e.pinned { "\u{e77a}" } else { "\u{e718}" },
-                    self.mini,
-                    if e.pinned { self.accent } else { self.muted },
-                    true,
-                )
-            }
-        }
-        self.box_at([1, foot, width - 2, 1], 0, self.edge);
-        let filters = if s.en() {
-            ["All", "Text", "Images", "Files", "Pinned"]
-        } else {
-            ["Tất cả", "Chữ", "Ảnh", "Tệp", "Ghim"]
-        };
-        self.text(
-            [20, foot, 230, FOOT],
-            &s.status(),
-            self.caption,
-            self.muted,
-            false,
-        );
-        self.text(
-            [252, foot, 60, FOOT],
-            s.tr("Chép", "Copy"),
-            self.caption,
-            self.muted,
-            true,
-        );
-        self.key(314, foot + 12, 46, "Enter");
-        self.text(
-            [375, foot, 80, FOOT],
-            filters[s.filter],
-            self.label,
-            self.accent,
-            true,
-        );
-        self.key(458, foot + 12, 40, "Tab")
+        menu::paint(self, s);
+        menu::images(self.dc, s);
     }
     unsafe fn draw(&self, s: &Panel) {
         if s.clip() {
@@ -610,9 +462,13 @@ unsafe fn render(out: HDC, s: &Panel, preview: bool) {
         painter.draw(s);
     }
     if preview {
-        let font = face(52, 400, false);
+        let font = face(if s.clip() { 32 } else { 52 }, 400, false);
         painter.text(
-            [62, 16, if s.clip() { 302 } else { 525 }, 40],
+            if s.clip() {
+                [42, 8, menu::INPUT, 34]
+            } else {
+                [62, 16, 525, 40]
+            },
             if s.text.is_empty() {
                 if s.clip() {
                     "Search clipboard"
@@ -638,7 +494,12 @@ unsafe fn render(out: HDC, s: &Panel, preview: bool) {
     let pixels = std::slice::from_raw_parts_mut(raw.cast::<u32>(), len * 4);
     // Each output pixel consumes a 2x2 block. Write behind the read position.
     for y in 0..h as usize {
-        let alpha = if y < HEADER as usize || !(s.glass || preview) {
+        let alpha = if y < if s.clip() {
+            menu::TOP as usize
+        } else {
+            HEADER as usize
+        } || !(s.glass || preview)
+        {
             255
         } else if s.night {
             218
@@ -718,7 +579,7 @@ fn sample(buf: &mut [u32], h: i32, s: &Panel) {
                 let dy = y - y.clamp(top + r, bottom - r);
                 dx * dx + dy * dy < r * r
             };
-            let fg = if inside(0, h, 22) {
+            let fg = if inside(0, h, if s.clip() { 13 } else { 22 }) {
                 buf[(y * WIDTH + x) as usize]
             } else {
                 0
@@ -751,7 +612,9 @@ fn sample(buf: &mut [u32], h: i32, s: &Panel) {
     }
     std::fs::write(
         if s.clip() {
-            if s.prefs.extra["direct"] == true {
+            if s.night {
+                "target/menu-dark.bmp"
+            } else if s.prefs.extra["direct"] == true {
                 "target/direct.bmp"
             } else {
                 "target/clipboard.bmp"
@@ -811,6 +674,8 @@ fn snapshots() {
         ),
         ("The design review starts at 10:00.", "Notes   ·   Just now"),
         ("Launch overview.pdf", "File Explorer   ·   2 min"),
+        ("Image", ""),
+        ("Gửi bản thiết kế trước thứ Sáu nhé.", "Notes"),
         ("cargo build --release --locked", "Terminal   ·   6 min"),
         (
             "Design review   /   Thursday at 10:00",
@@ -828,7 +693,19 @@ fn snapshots() {
         row: Row::link(title, detail, 4, ""),
     })
     .collect();
+    let sample = std::fs::read("target/hero.bmp").unwrap();
+    s.entries[3].image = Some(std::sync::Arc::new(sample[14..].to_vec()));
+    s.entries[3].text.clear();
     s.items = s.entries.iter().map(|i| i.row.clone()).collect();
+    for (i, y, rh) in s.menu_rows() {
+        assert_eq!(s.hit(120, y + 1), Some(Hit::Row(i)));
+        assert_eq!(s.hit(120, y + rh - 1), Some(Hit::Row(i)));
+    }
+    assert_eq!(s.hit(350, s.height() - 16), Some(Hit::Settings));
+    assert_eq!(s.hit(24, s.height() - 16), Some(Hit::Filter));
+    s.night = true;
+    unsafe { render(null_mut(), &s, true) }
+    s.night = false;
     for direct in [false, true] {
         s.prefs.extra["direct"] = direct.into();
         unsafe {

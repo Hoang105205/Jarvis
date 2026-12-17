@@ -14,9 +14,11 @@ Choose how Jarvis handles future copies in Settings. Upgrading does not opt you 
 
 | Mode | What Jarvis reads | What it retains |
 | --- | --- | --- |
-| Windows (default) | Text from Windows clipboard history when you open Clipboard | No separate history on disk. Manage the system history with Win + V. |
+| Windows (default) | Text and supported bitmap images from Windows clipboard history when you open Clipboard | No separate history on disk. Manage the system history with Win + V. |
 | Session | New clipboard changes while Jarvis is running and recording is enabled | Up to 200 entries and a 64 MiB payload budget in memory. Pins last for the session. |
 | Encrypted | New clipboard changes after you enable the mode | Local encrypted history. Defaults are 500 items, 30 days for unpinned items and a 200 MiB payload budget. |
+
+Windows mode keeps decoded images in memory while browsing. It limits individual decoded bitmaps to 24 MiB and their combined payload to 96 MiB. Unsupported or oversized images may be skipped.
 
 Session and Encrypted modes can store text, links, formatting accompanying text, supported bitmap images and lists of file paths. File contents are not copied into history. Records may include the copying application's executable name and time. Image data, formatted text and file paths can all contain private information. Jarvis does not import a Ditto database or automatically transfer Windows history into its own history.
 

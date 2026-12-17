@@ -18,7 +18,15 @@ impl Apartment {
     pub fn init() -> Self {
         // Windows 10's Clipboard activation factory requires an STA (0x8000001D on MTA).
         // This dedicated worker stays separate from the UI and preview threads.
-        Self(unsafe { CoInitializeEx(null(), COINIT_APARTMENTTHREADED as u32) >= 0 })
+        let sta = Self(unsafe { CoInitializeEx(null(), COINIT_APARTMENTTHREADED as u32) >= 0 });
+        // The windows crate caches agile imaging factories for process lifetime.
+        // Keep the shared MTA alive across STA teardown and later Quick Look work.
+        static IMAGING: std::sync::Once = std::sync::Once::new();
+        IMAGING.call_once(|| unsafe {
+            let mut cookie = null_mut();
+            CoIncrementMTAUsage(&mut cookie);
+        });
+        sta
     }
 }
 impl Drop for Apartment {
@@ -304,12 +312,98 @@ pub(super) fn copy(
         Some(seq)
     }
 }
+// WinRT can marshal stream callbacks back to this STA. A blocking join
+// without a message pump can deadlock even on a tiny in-memory bitmap.
+macro_rules! await_sta {
+    ($operation:expr) => {{
+        let op = $operation;
+        (|| {
+            let start = std::time::Instant::now();
+            while op.Status()?.0 == 0 {
+                if start.elapsed() > Duration::from_secs(3) {
+                    let _ = op.Cancel();
+                    return Err(windows::core::Error::from_hresult(windows::core::HRESULT(
+                        0x800705b4_u32 as i32,
+                    )));
+                }
+                unsafe {
+                    let mut msg = MSG::default();
+                    if PeekMessageW(&mut msg, null_mut(), 0, 0, PM_REMOVE) != 0 {
+                        TranslateMessage(&msg);
+                        DispatchMessageW(&msg);
+                    } else if op.Status()?.0 == 0 {
+                        MsgWaitForMultipleObjectsEx(0, null(), 1, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+                    }
+                }
+            }
+            op.GetResults()
+        })()
+    }};
+}
+// Keep original resolution for re-copy. Only the menu renderer downsamples.
+fn history_bitmap(stream: &windows::Storage::Streams::IRandomAccessStream) -> Option<Vec<u8>> {
+    use windows::Graphics::Imaging::*;
+    if stream.Size().ok()? > MAX_IMAGE as u64 {
+        return None;
+    }
+    let decoder = await_sta!(BitmapDecoder::CreateAsync(stream).ok()?).ok()?;
+    let (w, h) = (
+        decoder.OrientedPixelWidth().ok()?,
+        decoder.OrientedPixelHeight().ok()?,
+    );
+    if !(1..=16384).contains(&w)
+        || !(1..=16384).contains(&h)
+        || 40 + w as usize * h as usize * 4 > MAX_IMAGE
+    {
+        return None;
+    }
+    let pixels = await_sta!(
+        decoder
+            .GetPixelDataTransformedAsync(
+                BitmapPixelFormat::Bgra8,
+                BitmapAlphaMode::Straight,
+                &BitmapTransform::new().ok()?,
+                ExifOrientationMode::RespectExifOrientation,
+                ColorManagementMode::DoNotColorManage,
+            )
+            .ok()?
+    )
+    .ok()?
+    .DetachPixelData()
+    .ok()?;
+    if pixels.len() != w as usize * h as usize * 4 {
+        return None;
+    }
+    let mut dib = vec![0; 40];
+    for (at, value) in [
+        (0, 40),
+        (4, w),
+        (8, h),
+        (12, 0x00200001),
+        (20, pixels.len() as u32),
+    ] {
+        dib[at..at + 4].copy_from_slice(&value.to_le_bytes());
+    }
+    dib.reserve_exact(pixels.len());
+    for line in pixels.chunks_exact(w as usize * 4).rev() {
+        dib.extend_from_slice(line);
+    }
+    Some(dib)
+}
+fn read_bitmap(
+    content: &windows::ApplicationModel::DataTransfer::DataPackageView,
+) -> Option<Vec<u8>> {
+    use windows::core::Interface;
+    let reference = await_sta!(content.GetBitmapAsync().ok()?).ok()?;
+    let stream = await_sta!(reference.OpenReadAsync().ok()?).ok()?;
+    history_bitmap(&stream.cast().ok()?)
+}
 pub(super) fn windows_history(cfg: &Config) -> (History, String) {
     use windows::ApplicationModel::DataTransfer::{
         Clipboard, ClipboardHistoryItemsResultStatus as Status,
     };
     let mut entries = History::default();
-    let result = Clipboard::GetHistoryItemsAsync().and_then(|future| future.join());
+    let result = Clipboard::GetHistoryItemsAsync().and_then(|future| await_sta!(future));
     let status = match result.and_then(|res| Ok((res.Status()?, res))) {
         Ok((Status::Success, res)) => {
             let Ok(items) = res.Items() else {
@@ -322,11 +416,32 @@ pub(super) fn windows_history(cfg: &Config) -> (History, String) {
                 );
             };
             let mut failed = false;
+            let mut remaining = 96 * MB;
             for item in items {
                 let Ok(content) = item.Content() else {
                     failed = true;
                     continue;
                 };
+                if content
+                    .Contains(&windows::core::HSTRING::from("Bitmap"))
+                    .unwrap_or(false)
+                {
+                    if remaining > 0
+                        && let Some(image) = read_bitmap(&content)
+                        && image.len() <= remaining
+                    {
+                        remaining -= image.len();
+                        entries.0.push(Clip::new(
+                            Content {
+                                image: Some(Arc::new(image)),
+                                ..Default::default()
+                            },
+                            "Windows".into(),
+                        ));
+                        continue;
+                    }
+                    failed = true;
+                }
                 match content.Contains(&windows::core::HSTRING::from("Text")) {
                     Ok(false) => continue,
                     Err(_) => {
@@ -335,7 +450,7 @@ pub(super) fn windows_history(cfg: &Config) -> (History, String) {
                     }
                     Ok(true) => {}
                 }
-                if let Ok(text) = content.GetTextAsync().and_then(|a| a.join())
+                if let Ok(text) = content.GetTextAsync().and_then(|a| await_sta!(a))
                     && text.len() <= MB / 2
                 {
                     let text = text.to_string_lossy();
@@ -354,13 +469,13 @@ pub(super) fn windows_history(cfg: &Config) -> (History, String) {
             }
             if entries.0.is_empty() && failed {
                 cfg.text(
-                    "Could not load text from Windows history",
-                    "Không tải được văn bản từ lịch sử Windows",
+                    "Could not load Windows clipboard items",
+                    "Không tải được nội dung từ lịch sử Windows",
                 )
             } else if entries.0.is_empty() {
                 cfg.text(
-                    "No text in Windows history",
-                    "Chưa có văn bản trong lịch sử Windows",
+                    "No text or images in Windows history",
+                    "Chưa có văn bản hoặc ảnh trong lịch sử Windows",
                 )
             } else {
                 String::new()
@@ -532,6 +647,39 @@ impl Focus {
 mod tests {
     use super::*;
     #[test]
+    fn bitmap_stream_preserves_size_and_orientation() {
+        use windows::{Storage::Streams::*, core::Interface};
+        std::thread::spawn(|| {
+            let _apartment = Apartment::init();
+            let stream = InMemoryRandomAccessStream::new().unwrap();
+            let writer =
+                DataWriter::CreateDataWriter(&stream.GetOutputStreamAt(0).unwrap()).unwrap();
+            let mut bmp = vec![0u8; 54];
+            bmp[..2].copy_from_slice(b"BM");
+            for (at, n) in [
+                (2, 62u32),
+                (10, 54),
+                (14, 40),
+                (18, 1),
+                (22, 2),
+                (26, 0x00180001),
+            ] {
+                bmp[at..at + 4].copy_from_slice(&n.to_le_bytes());
+            }
+            bmp.extend([10, 20, 30, 0, 40, 50, 60, 0]);
+            writer.WriteBytes(&bmp).unwrap();
+            await_sta!(writer.StoreAsync().unwrap()).unwrap();
+            writer.DetachStream().unwrap();
+            stream.Seek(0).unwrap();
+            let dib = history_bitmap(&stream.cast().unwrap()).unwrap();
+            assert_eq!(dimensions(&dib), Some((1, 2)));
+            assert_eq!(&dib[40..43], &[10, 20, 30]);
+            assert_eq!(&dib[44..47], &[40, 50, 60]);
+        })
+        .join()
+        .unwrap();
+    }
+    #[test]
     fn clipboard_worker_uses_sta() {
         std::thread::spawn(|| {
             let apartment = Apartment::init();
@@ -551,23 +699,21 @@ mod tests {
         };
         std::thread::spawn(|| {
             let _apartment = Apartment::init();
-            let result = Clipboard::GetHistoryItemsAsync().unwrap().join().unwrap();
+            let result = await_sta!(Clipboard::GetHistoryItemsAsync().unwrap()).unwrap();
             assert_eq!(
                 result.Status().unwrap(),
                 ClipboardHistoryItemsResultStatus::Success
             );
             let items = result.Items().unwrap();
             let count = items.Size().unwrap();
-            let format = windows::core::HSTRING::from("Text");
-            let text = items
-                .into_iter()
-                .filter(|i| {
-                    i.Content()
-                        .and_then(|v| v.Contains(&format))
-                        .unwrap_or(false)
-                })
-                .count();
-            eprintln!("Windows history metadata: {count} items, {text} text");
+            for format in ["Text", "Bitmap", "PNG", "DeviceIndependentBitmap"] {
+                let f = windows::core::HSTRING::from(format);
+                let n = (&items)
+                    .into_iter()
+                    .filter(|i| i.Content().and_then(|v| v.Contains(&f)).unwrap_or(false))
+                    .count();
+                eprintln!("Windows history metadata: {count} items, {n} {format}");
+            }
         })
         .join()
         .unwrap();

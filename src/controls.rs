@@ -37,9 +37,8 @@ pub unsafe fn place(h: HWND, clip: bool) {
         } else {
             r.bottom - r.top
         };
-        let rows = ((space - 132) / 53).clamp(3, 9);
-        app(|p| p.clip_rows = rows as usize);
-        let ht = 132 + 53 * rows;
+        let ht = space.clamp(menu::TOP + menu::FOOT + menu::PHOTO, menu::LIMIT);
+        app(|p| p.clip_limit = ht);
         if located {
             (
                 pt.x - 30,
@@ -52,7 +51,7 @@ pub unsafe fn place(h: HWND, clip: bool) {
             )
         } else {
             (
-                r.left + (r.right - r.left - 520) / 2,
+                r.left + (r.right - r.left - menu::WIDTH) / 2,
                 r.top + (r.bottom - r.top - ht) / 2,
                 ht,
             )
@@ -64,7 +63,7 @@ pub unsafe fn place(h: HWND, clip: bool) {
             504,
         )
     };
-    let width = if clip { 520 } else { WIDTH };
+    let width = if clip { menu::WIDTH } else { WIDTH };
     SetWindowPos(
         h,
         HWND_TOPMOST,
@@ -112,7 +111,13 @@ pub unsafe fn sync_header(h: HWND) {
         )
     });
     let e = input(h);
-    MoveWindow(e, 60, 20, if clip { 308 } else { 528 }, 34, 1);
+    let font = app(|p| if clip { p.clip_font } else { p.lookup_font });
+    SendMessageW(e, WM_SETFONT, font as usize, 0);
+    if clip {
+        MoveWindow(e, 42, 14, menu::INPUT, 22, 1);
+    } else {
+        MoveWindow(e, 60, 20, 528, 34, 1);
+    }
     SendMessageW(e, 0x1501, 1, wide(hint).as_ptr() as isize);
 }
 pub unsafe fn switch(h: HWND, category: usize, clear: bool) {

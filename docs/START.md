@@ -6,7 +6,7 @@
 2. Keep `portable.flag` beside Jarvis.exe. Both review packages use a separate `data` folder beside the executable. Keep your usual installation in its original folder.
 3. Right-click the tray icon to check the active shortcuts. If another Jarvis owns Alt + Space, try **Ctrl + Alt + Space**. If Alt + C is busy, try **Ctrl + Alt + C**. You can always open either window from the tray.
 4. Open Lookup and type part of a filename. Allow time for the first scan. If results are missing, check excluded drives in Settings and restart after changing them.
-5. Open Clipboard and press **Ctrl + ,** to review recording options. Windows mode reads system text history on demand. Use **Win + V** to check whether that history is enabled. Session and Encrypted modes start with future copies.
+5. Open Clipboard and press **Ctrl + ,** to review recording options. Windows mode reads text and supported images on demand. Hover over a thumbnail or press Alt + P for a larger preview. Use **Win + V** to check whether that history is enabled. Session and Encrypted modes start with future copies.
 
 Press the active shortcut again to hide a window. Press the other shortcut to switch directly. Open Settings from the gear or tray. Jarvis uses Vietnamese on a Vietnamese Windows installation and English otherwise. You can change the language in Settings.
 

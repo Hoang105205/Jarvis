@@ -299,8 +299,8 @@ unsafe fn page(h: HWND) {
                 h,
                 72,
                 tr(
-                    "Chọn nguồn lịch sử. Chế độ Windows chỉ đọc văn bản khi bạn mở Clipboard.",
-                    "Choose a history source. Windows mode reads text only when you open Clipboard.",
+                    "Chế độ Windows đọc văn bản và ảnh khi bạn mở Clipboard.",
+                    "Windows mode reads text and images when you open Clipboard.",
                 ),
             );
             for (i, t) in [

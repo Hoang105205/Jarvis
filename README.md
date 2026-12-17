@@ -26,7 +26,7 @@ Lookup learns which results you use. Exact filenames still take priority. Hide s
 
 ## Find something you copied
 
-Press **Alt + C** and type a few words from anywhere in a clip. Use **Tab** to filter by type. Press **Enter** to copy the result and return to your app. You decide when to paste.
+Press **Alt + C** to browse recent copies. Scan image thumbnails, hover for a larger preview or type a few words from anywhere in a clip. Use **Tab** to filter by type. Press **Enter** to copy the result and return to your app. You decide when to paste.
 
 ![Compact Clipboard search with a pinned link, a note and a file](assets/clipboard.png)
 

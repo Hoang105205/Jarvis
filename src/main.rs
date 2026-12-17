@@ -6,6 +6,7 @@ mod controls;
 mod d2;
 mod desktop;
 mod drag;
+mod menu;
 mod preview;
 mod selection;
 mod session;
@@ -39,7 +40,9 @@ struct Panel {
     focus: Option<clips::Focus>,
     entries: Vec<clips::Item>,
     filter: usize,
-    clip_rows: usize,
+    clip_limit: i32,
+    lookup_font: HFONT,
+    clip_font: HFONT,
     clip_key: Option<usize>,
     last_width: i32,
     hover_preview: bool,
@@ -80,7 +83,9 @@ impl Default for Panel {
             entries: vec![],
             filter: 0,
             clip_key: None,
-            clip_rows: 7,
+            clip_limit: menu::LIMIT,
+            lookup_font: null_mut(),
+            clip_font: null_mut(),
             last_width: 0,
             hover_preview: false,
             home_query: String::new(),
@@ -125,10 +130,14 @@ impl Panel {
         self.category == 5
     }
     fn width(&self) -> i32 {
-        if self.clip() { 520 } else { WIDTH }
+        if self.clip() { menu::WIDTH } else { WIDTH }
     }
     fn visible_rows(&self) -> usize {
-        if self.clip() { self.clip_rows } else { 5 }
+        if self.clip() {
+            self.menu_range().len().max(1)
+        } else {
+            5
+        }
     }
     fn is_home(&self) -> bool {
         self.category == 0 && self.text.trim().is_empty()
@@ -141,7 +150,11 @@ impl Panel {
                 .all(|r| matches!(r.target, Target::Mode(_)))
     }
     fn first(&self) -> usize {
-        self.active.saturating_sub(self.visible_rows() - 1)
+        if self.clip() {
+            self.menu_range().start
+        } else {
+            self.active.saturating_sub(4)
+        }
     }
     fn config(&self) -> clips::Config {
         let v = &self.prefs.extra;
@@ -208,8 +221,8 @@ impl Panel {
             self.tr("Không có mục phù hợp", "No matching clips")
         } else if self.config().mode == 0 {
             self.tr(
-                "Chưa có văn bản trong lịch sử Windows",
-                "No text in Windows history",
+                "Chưa có văn bản hoặc ảnh trong lịch sử Windows",
+                "No text or images in Windows history",
             )
         } else {
             self.tr("Sao chép để thêm mục mới", "Copy something to get started")
@@ -314,7 +327,8 @@ unsafe fn redraw(h: HWND) {
         }
     });
     if let Some((n, width)) = resize {
-        let region = CreateRoundRectRgn(0, 0, width + 1, n + 1, 44, 44);
+        let radius = if width == menu::WIDTH { 26 } else { 44 };
+        let region = CreateRoundRectRgn(0, 0, width + 1, n + 1, radius, radius);
         if SetWindowRgn(h, region, 1) == 0 {
             DeleteObject(region);
         }
@@ -402,7 +416,7 @@ const FOOT: i32 = 48;
 impl Panel {
     fn layout(&self) -> (i32, i32) {
         if self.clip() {
-            (78, 53)
+            (menu::TOP, menu::ROW)
         } else if self.shortcuts() {
             (112, 56)
         } else if self.is_home() || self.shelf() {
@@ -412,6 +426,9 @@ impl Panel {
         }
     }
     fn height(&self) -> i32 {
+        if self.clip() {
+            return self.menu_height();
+        }
         if self.waiting && self.last_h >= 240 {
             return self.last_h;
         }
@@ -427,17 +444,7 @@ impl Panel {
             return None;
         }
         if self.clip() {
-            if (12..60).contains(&y) {
-                return match x {
-                    462..=509 => Some(Hit::Settings),
-                    410..=461 => Some(Hit::Filter),
-                    370..=409 if !self.text.is_empty() => Some(Hit::Clear),
-                    _ => None,
-                };
-            }
-            if y >= self.height() - FOOT && x >= 385 {
-                return Some(Hit::Filter);
-            }
+            return self.menu_hit(x, y);
         } else if (14..58).contains(&y) {
             return match x {
                 634..=680 => Some(Hit::Settings),
@@ -483,9 +490,6 @@ impl Panel {
         }
         let i = self.first() + (dy / rh) as usize;
         let r = self.items.get(i)?;
-        if self.clip() && x >= 456 {
-            return Some(Hit::Pin(i));
-        }
         if !self.clip() && drag::candidate(r) {
             if (575..622).contains(&x) {
                 return Some(Hit::Preview(i));
@@ -665,8 +669,12 @@ unsafe extern "system" fn window(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESU
             controls::hide_preview(h);
             let mut b = [0; 513];
             let n = GetWindowTextW(input(h), b.as_mut_ptr(), 513) as usize;
+            let text = String::from_utf16_lossy(&b[..n]);
+            if app(|p| p.text == text) {
+                return 0;
+            }
             app(|p| {
-                p.text = String::from_utf16_lossy(&b[..n]);
+                p.text = text;
                 p.query(false)
             });
             if app(|p| p.waiting) {
@@ -713,7 +721,7 @@ unsafe extern "system" fn window(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESU
             }
         }
         WM_LBUTTONDOWN
-            if ((l >> 16) as i16) < HEADER as i16
+            if ((l >> 16) as i16) < app(|p| if p.clip() { menu::TOP } else { HEADER }) as i16
                 && app(|p| p.hit(l as i16 as i32, (l >> 16) as i16 as i32).is_none()) =>
         {
             ReleaseCapture();
@@ -796,6 +804,13 @@ unsafe extern "system" fn window(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESU
             if IsWindowVisible(h) != 0 {
                 redraw(h)
             }
+        }
+        WM_NCDESTROY => {
+            let font = app(|p| std::mem::replace(&mut p.clip_font, null_mut()));
+            if !font.is_null() {
+                DeleteObject(font);
+            }
+            return DefWindowProcW(h, m, w, l);
         }
         WM_DESTROY => {
             desktop::tray(h, NIM_DELETE);
@@ -936,6 +951,11 @@ unsafe fn make_window(class: &[u16], title: &[u16]) -> Option<(HWND, HFONT)> {
         SetWindowLongPtrW(edit, GWL_EXSTYLE, style);
     }
     let face = view::face(26, 400, false);
+    let compact = view::face(16, 400, false);
+    app(|p| {
+        p.lookup_font = face;
+        p.clip_font = compact;
+    });
     SendMessageW(edit, WM_SETFONT, face as usize, 1);
     SendMessageW(edit, 0xc5, 500, 0);
     SendMessageW(
@@ -1000,7 +1020,7 @@ mod interaction {
             image: None,
             pinned: false,
         }];
-        assert!(p.press(100, 100));
+        assert!(p.press(100, menu::TOP + 10));
         assert!(
             matches!(p.take_drag(100,150,4,4),Some(drag::Payload::History(paths)) if paths==files)
         );
