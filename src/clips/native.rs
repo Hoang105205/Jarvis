@@ -16,7 +16,9 @@ const MARK: &str = "Jarvis.InternalCopy.v3";
 pub(super) struct Apartment(bool);
 impl Apartment {
     pub fn init() -> Self {
-        Self(unsafe { CoInitializeEx(null(), COINIT_MULTITHREADED as u32) >= 0 })
+        // Windows 10's Clipboard activation factory requires an STA (0x8000001D on MTA).
+        // This dedicated worker stays separate from the UI and preview threads.
+        Self(unsafe { CoInitializeEx(null(), COINIT_APARTMENTTHREADED as u32) >= 0 })
     }
 }
 impl Drop for Apartment {
@@ -310,28 +312,52 @@ pub(super) fn windows_history(cfg: &Config) -> (History, String) {
     let result = Clipboard::GetHistoryItemsAsync().and_then(|future| future.join());
     let status = match result.and_then(|res| Ok((res.Status()?, res))) {
         Ok((Status::Success, res)) => {
-            if let Ok(items) = res.Items() {
-                for item in items {
-                    if let Ok(text) = item
-                        .Content()
-                        .and_then(|v| v.GetTextAsync())
-                        .and_then(|a| a.join())
-                        && text.len() <= MB / 2
-                    {
-                        let text = text.to_string_lossy();
-                        if !text.trim().is_empty() {
-                            entries.0.push(Clip::new(
-                                Content {
-                                    text,
-                                    ..Default::default()
-                                },
-                                "Windows".to_owned(),
-                            ))
-                        }
+            let Ok(items) = res.Items() else {
+                return (
+                    entries,
+                    cfg.text(
+                        "Cannot list Windows history",
+                        "Không thể lấy danh sách lịch sử Windows",
+                    ),
+                );
+            };
+            let mut failed = false;
+            for item in items {
+                let Ok(content) = item.Content() else {
+                    failed = true;
+                    continue;
+                };
+                match content.Contains(&windows::core::HSTRING::from("Text")) {
+                    Ok(false) => continue,
+                    Err(_) => {
+                        failed = true;
+                        continue;
                     }
+                    Ok(true) => {}
+                }
+                if let Ok(text) = content.GetTextAsync().and_then(|a| a.join())
+                    && text.len() <= MB / 2
+                {
+                    let text = text.to_string_lossy();
+                    if !text.trim().is_empty() {
+                        entries.0.push(Clip::new(
+                            Content {
+                                text,
+                                ..Default::default()
+                            },
+                            "Windows".to_owned(),
+                        ))
+                    }
+                } else {
+                    failed = true;
                 }
             }
-            if entries.0.is_empty() {
+            if entries.0.is_empty() && failed {
+                cfg.text(
+                    "Could not load text from Windows history",
+                    "Không tải được văn bản từ lịch sử Windows",
+                )
+            } else if entries.0.is_empty() {
                 cfg.text(
                     "No text in Windows history",
                     "Chưa có văn bản trong lịch sử Windows",
@@ -346,6 +372,14 @@ pub(super) fn windows_history(cfg: &Config) -> (History, String) {
         Ok((Status::AccessDenied, _)) => cfg.text(
             "Windows history access denied",
             "Bị từ chối truy cập lịch sử Windows",
+        ),
+        Err(e) => format!(
+            "{} (0x{:08X})",
+            cfg.text(
+                "Cannot read Windows history",
+                "Không thể đọc lịch sử Windows"
+            ),
+            e.code().0
         ),
         _ => cfg.text(
             "Cannot read Windows history",
@@ -497,6 +531,47 @@ impl Focus {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn clipboard_worker_uses_sta() {
+        std::thread::spawn(|| {
+            let apartment = Apartment::init();
+            assert!(apartment.0);
+            let (mut kind, mut qualifier) = (0, 0);
+            assert!(unsafe { CoGetApartmentType(&mut kind, &mut qualifier) } >= 0);
+            assert!(matches!(kind, APTTYPE_STA | APTTYPE_MAINSTA));
+        })
+        .join()
+        .unwrap();
+    }
+    #[test]
+    #[ignore = "requires an interactive Windows account with history enabled, checks metadata only"]
+    fn windows_history_metadata_on_worker() {
+        use windows::ApplicationModel::DataTransfer::{
+            Clipboard, ClipboardHistoryItemsResultStatus,
+        };
+        std::thread::spawn(|| {
+            let _apartment = Apartment::init();
+            let result = Clipboard::GetHistoryItemsAsync().unwrap().join().unwrap();
+            assert_eq!(
+                result.Status().unwrap(),
+                ClipboardHistoryItemsResultStatus::Success
+            );
+            let items = result.Items().unwrap();
+            let count = items.Size().unwrap();
+            let format = windows::core::HSTRING::from("Text");
+            let text = items
+                .into_iter()
+                .filter(|i| {
+                    i.Content()
+                        .and_then(|v| v.Contains(&format))
+                        .unwrap_or(false)
+                })
+                .count();
+            eprintln!("Windows history metadata: {count} items, {text} text");
+        })
+        .join()
+        .unwrap();
+    }
     #[test]
     fn check_paste_identity() {
         let c = Focus {

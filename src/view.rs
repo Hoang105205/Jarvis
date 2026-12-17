@@ -141,18 +141,7 @@ impl Canvas {
             )
         }
         if s.items.is_empty() {
-            let hint = if s.waiting {
-                s.tr("Đang tìm…", "Searching…")
-            } else if s.filter > 0 || !s.text.is_empty() {
-                s.tr("Không có mục phù hợp", "No matching clips")
-            } else if s.config().mode == 0 {
-                s.tr(
-                    "Lịch sử Windows trống · Cài đặt để chọn chế độ",
-                    "No Windows history · Choose a mode in Settings",
-                )
-            } else {
-                s.tr("Sao chép để thêm mục mới", "Copy something to get started")
-            };
+            let hint = s.clip_hint();
             self.text([14, 78, width - 28, 53], hint, self.small, self.muted, true);
         }
         for (i, e) in s

@@ -182,23 +182,7 @@ impl Renderer {
             );
         }
         if s.items.is_empty() {
-            self.text(
-                [23., 79., 474., 53.],
-                if s.waiting {
-                    s.tr("Đang tìm…", "Searching…")
-                } else if s.filter > 0 || !s.text.is_empty() {
-                    s.tr("Không có mục phù hợp", "No matching clips")
-                } else if s.config().mode == 0 {
-                    s.tr(
-                        "Lịch sử Windows trống · Chọn chế độ trong cài đặt",
-                        "No Windows history · Choose a mode in Settings",
-                    )
-                } else {
-                    s.tr("Sao chép để thêm mục mới", "Copy something to get started")
-                },
-                &self.body,
-                muted,
-            );
+            self.text([23., 79., 474., 53.], s.clip_hint(), &self.body, muted);
         }
         for (i, r) in s
             .items

@@ -199,7 +199,30 @@ impl Panel {
             }
         }
     }
+    fn clip_hint(&self) -> &str {
+        if self.waiting {
+            self.tr("Đang tìm…", "Searching…")
+        } else if !self.notice.is_empty() {
+            &self.notice
+        } else if self.filter > 0 || !self.text.is_empty() {
+            self.tr("Không có mục phù hợp", "No matching clips")
+        } else if self.config().mode == 0 {
+            self.tr(
+                "Chưa có văn bản trong lịch sử Windows",
+                "No text in Windows history",
+            )
+        } else {
+            self.tr("Sao chép để thêm mục mới", "Copy something to get started")
+        }
+    }
     fn status(&self) -> String {
+        if self.clip()
+            && self.items.is_empty()
+            && !self.notice.is_empty()
+            && self.config().mode == 0
+        {
+            return "Windows · Win + V".into();
+        }
         if !self.notice.is_empty() {
             return self.notice.clone();
         }
@@ -982,6 +1005,17 @@ mod interaction {
             matches!(p.take_drag(100,150,4,4),Some(drag::Payload::History(paths)) if paths==files)
         );
         assert!(p.pressed.is_none());
+    }
+    #[test]
+    fn history_error_is_not_an_empty_history() {
+        let p = Panel {
+            category: 4,
+            items: Vec::new(),
+            notice: "Cannot read Windows history".into(),
+            ..Default::default()
+        };
+        assert_eq!(p.clip_hint(), p.notice);
+        assert_eq!(p.status(), "Windows · Win + V");
     }
     #[test]
     fn touchpad_accumulates_and_wheel_stops_at_edges() {
